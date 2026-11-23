@@ -19,6 +19,7 @@ halo-menubar = { path = "crates/menubar" }
 halo-plan = { path = "crates/plan" }
 halo-stats = { path = "crates/stats" }
 halo-trading = { path = "crates/trading" }
+halo-cloud = { path = "crates/cloud" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"

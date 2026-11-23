@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { appApi, getAppInfo } from "../../features/app/api";
+import { SyncDialog } from "../../features/cloud/SyncDialog";
+import { useCloud } from "../../features/cloud/useCloud";
 import { FocusScreen } from "../../features/focus/FocusScreen";
 import { useFocusStore } from "../../features/focus/store";
 import { GoalsScreen } from "../../features/plan/GoalsScreen";
@@ -13,6 +15,8 @@ export function MainWindow() {
   const [version, setVersion] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>("focus");
   const [goalId, setGoalId] = useState<string | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const cloud = useCloud();
   const plan = usePlanStore((s) => s.view);
   const connectPlan = usePlanStore((s) => s.connect);
   const today = useFocusStore((s) => s.today);
@@ -50,6 +54,8 @@ export function MainWindow() {
         goals={plan?.goals ?? []}
         projects={plan?.projects ?? []}
         today={today}
+        cloud={cloud}
+        onOpenSync={() => setSyncOpen(true)}
       />
       <main className="flex min-w-0 flex-1 flex-col overflow-clip">
         {screen === "focus" && <FocusScreen onOpenPlan={() => navigate("plan")} />}
@@ -64,6 +70,7 @@ export function MainWindow() {
         {screen === "stats" && <StatsScreen />}
         {screen === "trading" && <TradingScreen onFocusBlock={() => navigate("focus")} />}
       </main>
+      {syncOpen && cloud && <SyncDialog status={cloud} onClose={() => setSyncOpen(false)} />}
     </div>
   );
 }

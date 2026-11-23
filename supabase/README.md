@@ -9,6 +9,14 @@ Supabase project so they follow the user across Macs.
   security, so each user only ever sees their own rows.
 - Sync rules: rows are upserted by `id`; the newest `updated_at` wins;
   deletes are soft (`deleted_at`) so they sync too.
+  - Halo pulls first (rows changed since its last pull, per table), applies
+    them locally where they're newer, then uploads rows with
+    `synced_at IS NULL`. See `crates/store/src/sync.rs`.
+  - The `keep_newest` trigger (migration `20261123020000`) makes the server
+    keep the newer row when an older copy is upserted, so two Macs syncing at
+    once can't overwrite a newer edit.
+  - Device-only settings (`mini`, and `local.*` keys like sync cursors) and
+    chart activity never leave the Mac.
 
 ## Setup
 
@@ -17,6 +25,20 @@ Supabase project so they follow the user across Macs.
 3. Copy `.env.cloud.example` to `.env.cloud` in the repo root and fill in the
    project URL and anon key. They're read at build time. Never commit
    `.env.cloud`, and never put the service-role key in the app.
+4. Sign-in uses a 6-digit code from an email, not a link. In the dashboard,
+   under Authentication → Emails → Templates → **Magic Link**, put the code in
+   the email, for example:
+
+   ```html
+   <h2>Your Halo sign-in code</h2>
+   <p>Enter this code in Halo: <strong>{{ .Token }}</strong></p>
+   <p>It expires in an hour. If you didn't ask for it, ignore this email.</p>
+   ```
+
+   Do the same for **Confirm signup**, so a first sign-in also gets a code.
+   Keep email sign-ups enabled (Authentication → Sign In / Providers → Email).
+   The built-in mailer only sends a few emails an hour; add SMTP before
+   inviting anyone else.
 
 ## Changing the schema
 

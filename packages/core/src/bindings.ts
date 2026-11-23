@@ -8,6 +8,16 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	/**  Whether sync is available here and who's signed in. */
+	cloudStatus: (options?: InvokeOptions) => __TAURI_INVOKE<CloudStatus_Serialize>("cloud_status", undefined, options),
+	/**  Emails a sign-in code. */
+	cloudSendCode: (email: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("cloud_send_code", { email }, options)),
+	/**  Signs in with the emailed code. */
+	cloudVerify: (email: string, code: string, options?: InvokeOptions) => typedError<CloudStatus_Serialize, IpcError>(__TAURI_INVOKE("cloud_verify", { email, code }, options)),
+	/**  Signs out on this Mac. Local data stays. */
+	cloudSignOut: (options?: InvokeOptions) => typedError<CloudStatus_Serialize, IpcError>(__TAURI_INVOKE("cloud_sign_out", undefined, options)),
+	/**  Syncs now instead of waiting for the next round. */
+	cloudSyncNow: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cloud_sync_now", undefined, options),
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo, IpcError>(__TAURI_INVOKE("app_info", undefined, options)),
 	/**  Shows the main window (and closes the popover). */
 	openMainWindow: (options?: InvokeOptions) => __TAURI_INVOKE<void>("open_main_window", undefined, options),
@@ -103,6 +113,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	cloudStatus: makeEvent<CloudStatus_Serialize, CloudStatus_Deserialize>("cloud-status"),
 	planChanged: makeEvent<PlanChanged, PlanChanged>("plan://changed"),
 	timerPhase: makeEvent<TimerPhaseEvent, TimerPhaseEvent>("timer://phase"),
 	timerTick: makeEvent<TimerTick_Serialize, TimerTick_Deserialize>("timer://tick"),
@@ -253,6 +264,35 @@ export type ClockView = {
 	range: string,
 	/**  "Closes in 2h 05m 10s", "Opens in 4h 31m 12s", or the weekend note. */
 	countdown: string,
+};
+
+/**  What the sign-in and sync UI shows. */
+export type CloudStatus = CloudStatus_Serialize | CloudStatus_Deserialize;
+
+/**  What the sign-in and sync UI shows. */
+export type CloudStatus_Deserialize = {
+	/**  This build has a Supabase project to sync with. */
+	available: boolean,
+	signedIn: boolean,
+	email?: string | null,
+	syncing: boolean,
+	/**  "Synced at 17:20", "Synced Mon 17:20"; None before the first sync. */
+	lastSynced?: string | null,
+	/**  Why the last sync didn't finish, in words for the user. */
+	error?: string | null,
+};
+
+/**  What the sign-in and sync UI shows. */
+export type CloudStatus_Serialize = {
+	/**  This build has a Supabase project to sync with. */
+	available: boolean,
+	signedIn: boolean,
+	email: string | null,
+	syncing: boolean,
+	/**  "Synced at 17:20", "Synced Mon 17:20"; None before the first sync. */
+	lastSynced: string | null,
+	/**  Why the last sync didn't finish, in words for the user. */
+	error: string | null,
 };
 
 export type ExportFormat = "csv" | "json";

@@ -1,5 +1,6 @@
 import { HaloMark } from "@halo/ui";
 import type { ReactNode } from "react";
+import type { CloudStatus } from "../../features/cloud/api";
 import type { TodayFocus } from "../../features/focus/api";
 import type { GoalView, ProjectView } from "../../features/plan/api";
 import { Dot, GoalRing } from "../../features/plan/components/ui";
@@ -86,9 +87,21 @@ type SidebarProps = {
   goals: GoalView[];
   projects: ProjectView[];
   today: TodayFocus | null;
+  /** Sign-in state; the sync button shows only when this build can sync. */
+  cloud: CloudStatus | null;
+  onOpenSync: () => void;
 };
 
-export function Sidebar({ version, screen, onNavigate, goals, projects, today }: SidebarProps) {
+export function Sidebar({
+  version,
+  screen,
+  onNavigate,
+  goals,
+  projects,
+  today,
+  cloud,
+  onOpenSync,
+}: SidebarProps) {
   const active = goals.filter((g) => g.status === "active");
   const loose = projects.filter((p) => !p.goalId);
   return (
@@ -217,6 +230,27 @@ export function Sidebar({ version, screen, onNavigate, goals, projects, today }:
               {today.streak > 0 && !today.streakToday
                 ? "Focus today to keep it"
                 : `Best: ${today.streakLongest} ${today.streakLongest === 1 ? "day" : "days"}`}
+            </span>
+          </button>
+        )}
+        {cloud?.available && (
+          <button
+            type="button"
+            onClick={onOpenSync}
+            className="flex min-h-9 items-center gap-2 rounded-lg px-2.5 text-left text-xs hover:bg-white/4"
+          >
+            <span
+              aria-hidden="true"
+              className={`size-1.5 shrink-0 rounded-full ${
+                !cloud.signedIn ? "bg-white/25" : cloud.error ? "bg-alert" : "bg-shield"
+              } ${cloud.syncing ? "animate-pulse" : ""}`}
+            />
+            <span className="min-w-0 truncate text-text-secondary">
+              {!cloud.signedIn
+                ? "Sign in to sync"
+                : cloud.error
+                  ? "Sync paused"
+                  : (cloud.email ?? "Signed in")}
             </span>
           </button>
         )}

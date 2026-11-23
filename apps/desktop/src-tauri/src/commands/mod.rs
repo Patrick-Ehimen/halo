@@ -2,6 +2,7 @@
 //! and map errors to `IpcError`. No logic lives here.
 
 pub mod app;
+pub mod cloud;
 pub mod plan;
 pub mod stats;
 pub mod timer;

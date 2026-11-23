@@ -1,5 +1,6 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod cloud;
 mod commands;
 mod error;
 mod mini;
@@ -35,6 +36,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .error_handling(ErrorHandlingMode::Result)
         .commands(collect_commands![
+            commands::cloud::cloud_status,
+            commands::cloud::cloud_send_code,
+            commands::cloud::cloud_verify,
+            commands::cloud::cloud_sign_out,
+            commands::cloud::cloud_sync_now,
             commands::app::app_info,
             commands::app::open_main_window,
             commands::app::quit_app,
@@ -101,6 +107,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::trading::open_automation_settings,
         ])
         .events(collect_events![
+            cloud::CloudStatus,
             timer::TimerTick,
             timer::TimerPhaseEvent,
             ui::UiRequest,
@@ -149,6 +156,7 @@ pub fn run() {
             let desk = trading::Desk::load(&state);
             app.manage(state);
             app.manage(desk);
+            app.manage(cloud::Cloud::new());
             app.manage(std::sync::Mutex::new(saved_prefs));
             app.manage(std::sync::Mutex::new(tray::TrayCache::default()));
 
@@ -162,6 +170,8 @@ pub fn run() {
             shortcuts::register(handle);
             timer::spawn_driver(app.handle().clone());
             trading::tracker::spawn(app.handle().clone());
+            cloud::sync::spawn(app.handle().clone());
+            cloud::restore(app.handle().clone());
 
             Ok(())
         })

@@ -13,6 +13,7 @@ pub mod milestones;
 pub mod projects;
 pub mod sessions;
 pub mod settings;
+pub mod sync;
 pub mod tasks;
 pub mod time_blocks;
 pub mod trading;

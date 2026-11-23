@@ -39,6 +39,11 @@ halo-menubar.workspace = true
 halo-plan.workspace = true
 halo-stats.workspace = true
 halo-trading.workspace = true
+halo-cloud.workspace = true
+# Supabase sync and Google Calendar. rustls, not OpenSSL.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+# Sign-in and integration tokens live in the macOS Keychain.
+keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"

@@ -92,7 +92,7 @@ impl Desk {
 #[tauri_specta(event_name = "trading://changed")]
 pub struct TradingChanged;
 
-fn changed(app: &AppHandle) {
+pub(crate) fn changed(app: &AppHandle) {
     if let Err(e) = TradingChanged.emit(app) {
         eprintln!("trading event: {e}");
     }
