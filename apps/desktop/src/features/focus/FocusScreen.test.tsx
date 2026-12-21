@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TimerSnapshot } from "./api";
 import { FocusScreen } from "./FocusScreen";
 import { useFocusStore } from "./store";
+import { plan } from "../../test/planFixture";
+import { usePlanStore } from "../plan/store";
 
 const idle: TimerSnapshot = {
   phase: "focus",
@@ -21,6 +23,8 @@ const idle: TimerSnapshot = {
   autoStartBreaks: true,
   intention: "",
   taskId: null,
+  projectId: null,
+  goalId: null,
   note: "",
 };
 
@@ -60,8 +64,9 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./api", () => api);
+const planView = vi.hoisted(() => vi.fn());
 vi.mock("../plan/api", () => ({
-  planApi: { view: vi.fn().mockResolvedValue(null), startTask: vi.fn() },
+  planApi: { view: planView, startTask: vi.fn() },
   onPlanChanged: () => () => {},
 }));
 vi.mock("../app/api", () => ({
@@ -89,6 +94,40 @@ describe("FocusScreen", () => {
       streakToday: true,
     });
     api.timerApi.settings.mockResolvedValue(settings);
+    planView.mockResolvedValue(null);
+    usePlanStore.setState({ view: null });
+  });
+
+  it("starts a session on the picked goal", async () => {
+    planView.mockResolvedValue(plan);
+    api.timerApi.state.mockResolvedValue(idle);
+    api.timerApi.start.mockResolvedValue({ ...running, goalId: "g1" });
+    render(<FocusScreen />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Goal or project/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Ship meridian-rs v1"));
+    fireEvent.click(screen.getByRole("button", { name: "Start focus" }));
+
+    expect(api.timerApi.start).toHaveBeenCalledWith("deep", "", { kind: "goal", id: "g1" });
+    expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.getByText("Ship meridian-rs v1")).toBeInTheDocument();
+  });
+
+  it("starts a session on the picked project", async () => {
+    planView.mockResolvedValue(plan);
+    api.timerApi.state.mockResolvedValue(idle);
+    api.timerApi.start.mockResolvedValue({ ...running, projectId: "p1" });
+    render(<FocusScreen />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Goal or project/ }));
+    const list = screen.getByRole("listbox");
+    expect(within(list).getByText("Errands")).toBeInTheDocument();
+    fireEvent.click(within(list).getByText("meridian-rs"));
+    fireEvent.click(screen.getByRole("button", { name: "Start focus" }));
+
+    expect(api.timerApi.start).toHaveBeenCalledWith("deep", "", { kind: "project", id: "p1" });
+    expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.getByText("meridian-rs")).toBeInTheDocument();
   });
 
   it("shows the idle timer and starts a session with the intention", async () => {
@@ -105,7 +144,7 @@ describe("FocusScreen", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Start focus" }));
 
-    expect(api.timerApi.start).toHaveBeenCalledWith("deep", "Write matching-engine tests");
+    expect(api.timerApi.start).toHaveBeenCalledWith("deep", "Write matching-engine tests", null);
     expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(screen.getByRole("timer")).toHaveTextContent("18:24");
     expect(screen.getByText("Write matching-engine tests")).toBeInTheDocument();

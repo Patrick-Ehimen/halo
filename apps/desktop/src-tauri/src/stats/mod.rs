@@ -646,6 +646,7 @@ mod tests {
                 intention: "Write tests",
                 task_id: task,
                 project_id: None,
+                goal_id: None,
             },
             start,
         )

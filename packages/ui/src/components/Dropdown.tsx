@@ -2,7 +2,27 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover";
 import { useDismiss } from "../hooks/useDismiss";
 
-export type DropdownOption<T extends string> = { value: T; label: string };
+/**
+ * `color` adds a dot before the label (a project's colour, say); `indent`
+ * nests the option under the one before it in the list.
+ */
+export type DropdownOption<T extends string> = {
+  value: T;
+  label: string;
+  color?: string;
+  indent?: boolean;
+};
+
+function OptionDot({ color }: { color?: string }) {
+  if (!color) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="size-2 shrink-0 rounded-full"
+      style={{ background: color }}
+    />
+  );
+}
 
 type DropdownProps<T extends string> = {
   label: string;
@@ -92,8 +112,9 @@ export function Dropdown<T extends string>({ label, value, options, onChange }: 
           open ? "border-focus/50 bg-white/8" : "border-white/10 bg-control hover:bg-white/8"
         }`}
       >
-        <span id={`${id}-value`} className="tabular-nums">
-          {options[selected]?.label}
+        <span id={`${id}-value`} className="flex min-w-0 items-center gap-2 tabular-nums">
+          <OptionDot color={options[selected]?.color} />
+          <span className="truncate">{options[selected]?.label}</span>
         </span>
         <svg
           width="12"
@@ -135,7 +156,10 @@ export function Dropdown<T extends string>({ label, value, options, onChange }: 
                   i === active ? "bg-white/8 text-text" : "text-text-secondary"
                 } ${isSelected ? "font-medium text-text" : ""}`}
               >
-                {o.label}
+                <span className={`flex items-center gap-2 ${o.indent ? "pl-4" : ""}`}>
+                  <OptionDot color={o.color} />
+                  {o.label}
+                </span>
                 <svg
                   width="14"
                   height="14"

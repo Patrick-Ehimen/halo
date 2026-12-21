@@ -1,4 +1,4 @@
-import type { PlanView } from "../features/plan/api";
+import type { DayPlan, PlanView } from "../features/plan/api";
 
 /** A small plan: one goal with a project and two tasks, one loose task. */
 export const plan: PlanView = {
@@ -52,6 +52,7 @@ export const plan: PlanView = {
       color: "#F2B544",
       openTasks: 2,
       description: "",
+      doneSessions: 4,
       sessionsLeft: 3,
     },
     {
@@ -60,6 +61,7 @@ export const plan: PlanView = {
       name: "Errands",
       color: "#7FD1C9",
       openTasks: 1,
+      doneSessions: 0,
       sessionsLeft: 1,
       description: "",
     },
@@ -120,4 +122,66 @@ export const plan: PlanView = {
       minutes: 100,
     },
   ],
+  prevDate: "2026-11-20",
+  nextDate: "2026-11-22",
+  moveTo: [
+    { date: "2026-11-21", label: "Today" },
+    { date: "2026-11-22", label: "Tomorrow" },
+    { date: "2026-11-23", label: "Monday" },
+  ],
+};
+
+/** Friday, the day before the plan: one task finished, one carried over. */
+export const yesterday: DayPlan = {
+  date: "2026-11-20",
+  dateLabel: "Friday, 20 November",
+  title: "Yesterday's plan",
+  isToday: false,
+  isPast: true,
+  prevDate: "2026-11-19",
+  nextDate: "2026-11-21",
+  nowMinute: null,
+  tasks: [
+    {
+      id: "y1",
+      title: "Draft the spec",
+      projectId: "p1",
+      milestoneId: null,
+      parentId: null,
+      estimateSessions: 1,
+      doneSessions: 1,
+      plannedOn: "2026-11-20",
+      dueMinute: null,
+      dueTime: null,
+      dueEndMinute: null,
+      whenLabel: null,
+      recurrence: null,
+      recurrenceLabel: null,
+      completed: true,
+      overdue: false,
+      endTime: null,
+      description: "",
+    },
+    {
+      id: "y2",
+      title: "Call the bank",
+      projectId: null,
+      milestoneId: null,
+      parentId: null,
+      estimateSessions: 1,
+      doneSessions: 0,
+      plannedOn: "2026-11-20",
+      dueMinute: null,
+      dueTime: null,
+      dueEndMinute: null,
+      whenLabel: "Carried to today",
+      recurrence: null,
+      recurrenceLabel: null,
+      completed: false,
+      overdue: true,
+      endTime: null,
+      description: "",
+    },
+  ],
+  blocks: [],
 };

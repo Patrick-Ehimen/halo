@@ -19,6 +19,8 @@ export const running: TimerSnapshot = {
   autoStartBreaks: true,
   intention: "Write matching-engine tests",
   taskId: null,
+  projectId: null,
+  goalId: null,
   note: "",
 };
 

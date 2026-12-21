@@ -1,5 +1,5 @@
 import { HaloMark } from "@halo/ui";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { CloudStatus } from "../../features/cloud/api";
 import type { TodayFocus } from "../../features/focus/api";
 import type { GoalView, ProjectView } from "../../features/plan/api";
@@ -20,6 +20,29 @@ const stroke = (color: string) => ({
   strokeLinejoin: "round" as const,
   "aria-hidden": true,
 });
+
+/** The disclosure arrow on a goal: points right when closed, down when open. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={`ml-auto shrink-0 text-text-muted transition-transform ${open ? "rotate-90" : ""}`}
+    >
+      <path d="M4.5 3 7.5 6l-3 3" />
+    </svg>
+  );
+}
+
+/** Key for the projects that have no goal, in the open set. */
+const LOOSE = "";
 
 const ITEMS: Item[] = [
   {
@@ -104,6 +127,15 @@ export function Sidebar({
 }: SidebarProps) {
   const active = goals.filter((g) => g.status === "active");
   const loose = projects.filter((p) => !p.goalId);
+  // Goals start closed; clicking one shows its projects, clicking again hides them.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   return (
     <nav
       aria-label="Main"
@@ -156,21 +188,55 @@ export function Sidebar({
           Goals
         </p>
       )}
-      {active.map((g) => (
-        <div key={g.id}>
+      {active.map((g) => {
+        const goalProjects = projects.filter((p) => p.goalId === g.id);
+        const expanded = open.has(g.id);
+        return (
+          <div key={g.id}>
+            <button
+              type="button"
+              aria-expanded={goalProjects.length > 0 ? expanded : undefined}
+              onClick={() => {
+                toggle(g.id);
+                onNavigate("goals", g.id);
+              }}
+              className="flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium text-text hover:bg-white/4"
+            >
+              <GoalRing size={16} stroke={2.6} percent={g.percent} color={g.color} />
+              <span className="truncate" style={{ color: g.color }}>
+                {g.title}
+              </span>
+              {goalProjects.length > 0 && <Chevron open={expanded} />}
+            </button>
+            {expanded &&
+              goalProjects.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onNavigate("plan")}
+                  className="flex min-h-7 w-full items-center gap-2 rounded-lg pr-2.5 pl-9 text-left text-xs text-text-secondary hover:bg-white/4"
+                >
+                  <Dot color={p.color} />
+                  <span className="truncate">{p.name}</span>
+                </button>
+              ))}
+          </div>
+        );
+      })}
+      {loose.length > 0 && (
+        <div>
           <button
             type="button"
-            onClick={() => onNavigate("goals", g.id)}
-            className="flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium text-text hover:bg-white/4"
+            aria-expanded={open.has(LOOSE)}
+            onClick={() => toggle(LOOSE)}
+            className="flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium text-text-secondary hover:bg-white/4"
           >
-            <GoalRing size={16} stroke={2.6} percent={g.percent} color={g.color} />
-            <span className="truncate" style={{ color: g.color }}>
-              {g.title}
-            </span>
+            <span className="size-4 rounded-full border-2 border-white/14" aria-hidden="true" />
+            No goal
+            <Chevron open={open.has(LOOSE)} />
           </button>
-          {projects
-            .filter((p) => p.goalId === g.id)
-            .map((p) => (
+          {open.has(LOOSE) &&
+            loose.map((p) => (
               <button
                 key={p.id}
                 type="button"
@@ -181,25 +247,6 @@ export function Sidebar({
                 <span className="truncate">{p.name}</span>
               </button>
             ))}
-        </div>
-      ))}
-      {loose.length > 0 && (
-        <div>
-          <p className="flex min-h-8 items-center gap-2.5 px-2.5 text-[13px] font-medium text-text-secondary">
-            <span className="size-4 rounded-full border-2 border-white/14" aria-hidden="true" />
-            No goal
-          </p>
-          {loose.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onNavigate("plan")}
-              className="flex min-h-7 w-full items-center gap-2 rounded-lg pr-2.5 pl-9 text-left text-xs text-text-secondary hover:bg-white/4"
-            >
-              <Dot color={p.color} />
-              <span className="truncate">{p.name}</span>
-            </button>
-          ))}
         </div>
       )}
 

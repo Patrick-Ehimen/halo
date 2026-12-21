@@ -41,6 +41,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::cloud::cloud_verify,
             commands::cloud::cloud_sign_out,
             commands::cloud::cloud_sync_now,
+            commands::cloud::calendar_status,
+            commands::cloud::calendar_connect,
+            commands::cloud::calendar_refresh,
+            commands::cloud::calendar_disconnect,
             commands::app::app_info,
             commands::app::open_main_window,
             commands::app::quit_app,
@@ -58,6 +62,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::timer::timer_start_task,
             commands::timer::timer_set_note,
             commands::plan::plan_view,
+            commands::plan::plan_day,
             commands::plan::quick_add_preview,
             commands::plan::quick_add,
             commands::plan::goal_create,
@@ -65,6 +70,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::plan::goal_set_done,
             commands::plan::goal_delete,
             commands::plan::milestone_create,
+            commands::plan::milestone_update,
             commands::plan::milestone_set_done,
             commands::plan::milestone_delete,
             commands::plan::project_create,
@@ -73,6 +79,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::plan::task_create,
             commands::plan::task_update,
             commands::plan::task_complete,
+            commands::plan::task_move,
             commands::plan::task_reopen,
             commands::plan::task_delete,
             commands::plan::block_create,
@@ -108,6 +115,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         ])
         .events(collect_events![
             cloud::CloudStatus,
+            cloud::google::CalendarStatus,
             timer::TimerTick,
             timer::TimerPhaseEvent,
             ui::UiRequest,
@@ -157,6 +165,7 @@ pub fn run() {
             app.manage(state);
             app.manage(desk);
             app.manage(cloud::Cloud::new());
+            app.manage(cloud::google::Calendar::new());
             app.manage(std::sync::Mutex::new(saved_prefs));
             app.manage(std::sync::Mutex::new(tray::TrayCache::default()));
 
@@ -172,6 +181,8 @@ pub fn run() {
             trading::tracker::spawn(app.handle().clone());
             cloud::sync::spawn(app.handle().clone());
             cloud::restore(app.handle().clone());
+            cloud::google::spawn(app.handle().clone());
+            cloud::google::restore(app.handle().clone());
 
             Ok(())
         })

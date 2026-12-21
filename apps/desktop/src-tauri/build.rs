@@ -1,8 +1,15 @@
 use std::path::Path;
 
 /// Keys read from `.env.cloud` (repo root) and baked in at build time.
-/// Only the public anon key belongs there, never the service-role key.
-const CLOUD_KEYS: [&str; 2] = ["HALO_SUPABASE_URL", "HALO_SUPABASE_ANON_KEY"];
+/// Only the public anon key belongs there, never the service-role key. The
+/// Google client is a "Desktop app" client, whose secret Google doesn't
+/// treat as confidential (it ships in every desktop app).
+const CLOUD_KEYS: [&str; 4] = [
+    "HALO_SUPABASE_URL",
+    "HALO_SUPABASE_ANON_KEY",
+    "HALO_GOOGLE_CLIENT_ID",
+    "HALO_GOOGLE_CLIENT_SECRET",
+];
 
 fn main() {
     cloud_env();

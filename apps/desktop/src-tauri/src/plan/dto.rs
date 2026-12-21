@@ -82,6 +82,8 @@ pub struct ProjectView {
     pub color: String,
     pub description: String,
     pub open_tasks: u32,
+    /// Finished sessions on the project.
+    pub done_sessions: u32,
     /// Estimated sessions left on its open tasks.
     pub sessions_left: u32,
 }
@@ -134,6 +136,39 @@ pub struct BlockView {
     pub minutes: u32,
 }
 
+/// A day offered in the "Move to" list.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DayOption {
+    /// `YYYY-MM-DD`.
+    pub date: String,
+    /// "Today", "Tomorrow", "Thursday".
+    pub label: String,
+}
+
+/// One day's plan, for looking back at an earlier day or ahead to a later one.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DayPlan {
+    pub date: String,
+    /// "Monday, 30 November".
+    pub date_label: String,
+    /// "Today plan", "Yesterday's plan", "Monday's plan", "Plan for 12 Nov".
+    pub title: String,
+    pub is_today: bool,
+    /// Before today: shown as a record, so nothing new is planned onto it.
+    pub is_past: bool,
+    /// The days either side, for stepping through.
+    pub prev_date: String,
+    pub next_date: String,
+    /// Minutes from local midnight, only when the day is today.
+    pub now_minute: Option<u32>,
+    /// Today: open tasks up to today and what was finished. Another day: what
+    /// was planned for it and what was finished on it. Subtasks included.
+    pub tasks: Vec<TaskView>,
+    pub blocks: Vec<BlockView>,
+}
+
 /// Everything the Today plan and Goals screens draw.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -150,6 +185,11 @@ pub struct PlanView {
     /// Every open top-level task, for the Goals screen and the palette.
     pub open: Vec<TaskView>,
     pub blocks: Vec<BlockView>,
+    /// Yesterday and tomorrow, for stepping through days.
+    pub prev_date: String,
+    pub next_date: String,
+    /// Days a task can be moved to: today, tomorrow and the rest of the week.
+    pub move_to: Vec<DayOption>,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]

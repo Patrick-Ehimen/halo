@@ -13,6 +13,8 @@ type TaskRowProps = {
   onStart: (task: TaskView) => void;
   onEdit: (task: TaskView) => void;
   onSchedule?: (task: TaskView) => void;
+  /** Moves it to another day. */
+  onMove?: (task: TaskView) => void;
 };
 
 const FlagIcon = (
@@ -82,6 +84,7 @@ export function TaskRow({
   onStart,
   onEdit,
   onSchedule,
+  onMove,
 }: TaskRowProps) {
   const subDone = subtasks.filter((s) => s.completed).length;
   const meta = [
@@ -145,6 +148,28 @@ export function TaskRow({
                 >
                   <rect x="3" y="4" width="18" height="17" rx="2" />
                   <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+              </button>
+            )}
+            {onMove && (
+              <button
+                type="button"
+                aria-label={`Move ${task.title} to another day`}
+                onClick={() => onMove(task)}
+                className="flex size-9 items-center justify-center rounded-full text-text-secondary hover:bg-white/8 hover:text-text"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h14M13 6l6 6-6 6" />
                 </svg>
               </button>
             )}

@@ -69,6 +69,7 @@ mod tests {
                 intention: "",
                 task_id: None,
                 project_id: None,
+                goal_id: None,
             },
             1,
         )

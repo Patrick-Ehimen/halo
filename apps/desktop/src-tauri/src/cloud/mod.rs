@@ -3,6 +3,7 @@
 //! the network: everything here is called from async commands or background
 //! tasks, and Halo works fully offline without it.
 
+pub mod google;
 mod keychain;
 pub mod sync;
 
@@ -139,7 +140,7 @@ pub fn restore(app: AppHandle) {
         if project().is_none() {
             return;
         }
-        if let Some(session) = keychain::load() {
+        if let Some(session) = keychain::load(keychain::SUPABASE) {
             app.state::<Cloud>().put(Some(session));
             changed(&app);
             sync::kick(&app);
@@ -216,7 +217,7 @@ pub async fn verify(app: &AppHandle, email: &str, code: &str) -> Result<CloudSta
     let session = auth::session_from_reply(&body, now_secs()).ok_or(Error::Invalid(
         "Sync sent back something unexpected. Try again.",
     ))?;
-    keychain::save(&session)?;
+    keychain::save(keychain::SUPABASE, &session)?;
     app.state::<Cloud>().put(Some(session));
     changed(app);
     sync::kick(app);
@@ -248,7 +249,7 @@ pub async fn fresh_session(app: &AppHandle) -> Result<Option<Session>> {
             let next = auth::session_from_reply(&body, now_secs()).ok_or(Error::Invalid(
                 "Sync sent back something unexpected. Try again.",
             ))?;
-            keychain::save(&next)?;
+            keychain::save(keychain::SUPABASE, &next)?;
             app.state::<Cloud>().put(Some(next.clone()));
             Ok(Some(next))
         }
@@ -261,7 +262,7 @@ pub async fn fresh_session(app: &AppHandle) -> Result<Option<Session>> {
 }
 
 fn forget(app: &AppHandle) -> Result<()> {
-    keychain::clear()?;
+    keychain::clear(keychain::SUPABASE)?;
     let cloud = app.state::<Cloud>();
     cloud.put(None);
     cloud.set_progress(|p| *p = Progress::default());

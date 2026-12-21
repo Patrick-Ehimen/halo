@@ -21,6 +21,8 @@ const idle: TimerSnapshot = {
   autoStartBreaks: true,
   intention: "",
   taskId: null,
+  projectId: null,
+  goalId: null,
   note: "",
 };
 
@@ -124,7 +126,7 @@ describe("PopoverWindow", () => {
     expect(await screen.findByRole("timer")).toHaveTextContent("50:00");
     expect(await screen.findByText("3h 20m · 3 sessions")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Deep 50" }));
-    expect(mocks.timerApi.start).toHaveBeenCalledWith("deep", "");
+    expect(mocks.timerApi.start).toHaveBeenCalledWith("deep", "", null);
   });
 
   it("controls a running session", async () => {

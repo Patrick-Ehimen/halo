@@ -1,6 +1,14 @@
 import { DatePicker, Dropdown, TimePicker } from "@halo/ui";
 import { useState } from "react";
-import type { GoalForm, GoalView, MilestoneView, ProjectForm, ProjectView, TaskForm } from "../api";
+import type {
+  DayOption,
+  GoalForm,
+  GoalView,
+  MilestoneView,
+  ProjectForm,
+  ProjectView,
+  TaskForm,
+} from "../api";
 import { ColorPicker, Dialog, Field, fieldClass, textareaClass } from "./ui";
 import { nextColor } from "./values";
 
@@ -411,6 +419,62 @@ export function ScheduleDialog({
           />
         </div>
       </div>
+    </Dialog>
+  );
+}
+
+/** Moves one task, or a day's unfinished ones, to another day. */
+export function MoveDialog({
+  title,
+  subject,
+  options,
+  from,
+  onMove,
+  onClose,
+  error,
+}: Common & {
+  title: string;
+  /** What's moving: a task's title, or "3 unfinished tasks". */
+  subject: string;
+  /** Days to offer, from Rust. */
+  options: DayOption[];
+  /** The day they're on now, left off the list. */
+  from: string | null;
+  onMove: (date: string) => void;
+}) {
+  const [other, setOther] = useState("");
+  return (
+    <Dialog
+      title={title}
+      submitLabel="Move"
+      onClose={onClose}
+      error={error}
+      onSubmit={() => onMove(other)}
+    >
+      <p className="text-[13px] text-text-secondary">{subject}</p>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Move to">
+        {options
+          .filter((o) => o.date !== from)
+          .map((o) => (
+            <button
+              key={o.date}
+              type="button"
+              onClick={() => onMove(o.date)}
+              className="h-11 rounded-control border border-white/10 bg-control px-3 text-left text-[13px] font-medium text-text hover:bg-white/9"
+            >
+              {o.label}
+            </button>
+          ))}
+      </div>
+      <Field label="Another day" custom>
+        <DatePicker
+          label="Another day"
+          value={other}
+          onChange={setOther}
+          placeholder="Pick a day"
+          clearable={false}
+        />
+      </Field>
     </Dialog>
   );
 }

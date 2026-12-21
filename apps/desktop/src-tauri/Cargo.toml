@@ -28,7 +28,7 @@ tauri-plugin-notification = "2.8.1"
 tauri-plugin-autostart = "2.7.0"
 thiserror.workspace = true
 chrono-tz.workspace = true
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 chrono.workspace = true
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive", "chrono"] }

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     setGoalDone: vi.fn(),
     deleteGoal: vi.fn(),
     createMilestone: vi.fn(),
+    updateMilestone: vi.fn(),
     setMilestoneDone: vi.fn(),
     deleteMilestone: vi.fn(),
     createProject: vi.fn(),
@@ -67,6 +68,38 @@ describe("GoalsScreen", () => {
     expect(within(detail).getByText("1 of 2 done")).toBeInTheDocument();
     expect(within(detail).getByText("+3 sessions")).toBeInTheDocument();
     expect(within(detail).getByText("Write matching-engine tests")).toBeInTheDocument();
+  });
+
+  it("renames a milestone in place", async () => {
+    mocks.planApi.updateMilestone.mockResolvedValue(null);
+    render(<GoalsScreen selectedId="g1" onSelect={() => {}} onOpenPlan={() => {}} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Order book benchmarks" }));
+    const title = screen.getByRole("textbox", { name: "Milestone title" });
+    fireEvent.change(title, { target: { value: "Order book bench" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() =>
+      expect(mocks.planApi.updateMilestone).toHaveBeenCalledWith(
+        "m2",
+        "Order book bench",
+        expect.anything(),
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Milestone title" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the calendar on its month while hovering days", async () => {
+    render(<GoalsScreen selectedId="g1" onSelect={() => {}} onOpenPlan={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Milestone due date/ }));
+    const grid = await screen.findByRole("grid");
+    const month = grid.getAttribute("aria-label");
+    const cells = within(grid).getAllByRole("gridcell");
+    // The first and last cells belong to the months either side.
+    for (const cell of [cells[0], cells.at(-1)]) if (cell) fireEvent.pointerEnter(cell);
+    expect(screen.getByRole("grid")).toHaveAttribute("aria-label", month);
   });
 
   it("ticks a milestone and adds one", async () => {

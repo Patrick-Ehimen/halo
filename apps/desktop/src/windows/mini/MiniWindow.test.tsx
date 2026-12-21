@@ -21,6 +21,8 @@ const running: TimerSnapshot = {
   autoStartBreaks: true,
   intention: "Matching-engine tests",
   taskId: null,
+  projectId: null,
+  goalId: null,
   note: "",
 };
 
@@ -110,7 +112,7 @@ describe("MiniWindow", () => {
     render(<MiniWindow />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Start focus" }));
-    expect(mocks.timerApi.start).toHaveBeenCalledWith("deep", "");
+    expect(mocks.timerApi.start).toHaveBeenCalledWith("deep", "", null);
   });
 
   it("shows a break in blue with its own label", async () => {

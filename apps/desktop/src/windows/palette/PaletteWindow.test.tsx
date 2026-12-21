@@ -39,7 +39,7 @@ describe("PaletteWindow", () => {
     expect(screen.getAllByRole("option")[0]).toHaveTextContent("Start Deep 50 on “meridian”");
     fireEvent.keyDown(input, { key: "Enter" });
 
-    await vi.waitFor(() => expect(m.timerApi.start).toHaveBeenCalledWith("deep", "meridian"));
+    await vi.waitFor(() => expect(m.timerApi.start).toHaveBeenCalledWith("deep", "meridian", null));
     expect(m.appApi.hidePalette).toHaveBeenCalled();
   });
 

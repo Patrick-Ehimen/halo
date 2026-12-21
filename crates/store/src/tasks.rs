@@ -170,6 +170,50 @@ pub fn list_day(conn: &Connection, today: &str, day_start: i64, day_end: i64) ->
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+/// Another day's plan, as it was or will be: tasks planned for `date`
+/// (finished or not), tasks finished during the day, and their subtasks.
+/// Unlike `list_day`, open tasks from earlier days don't roll in.
+pub fn list_on(conn: &Connection, date: &str, day_start: i64, day_end: i64) -> Result<Vec<Task>> {
+    let on_the_day = "(t.planned_on = ?1) OR (t.completed_at >= ?2 AND t.completed_at < ?3)";
+    let mut stmt = conn.prepare(&format!(
+        "{SELECT} WHERE t.deleted_at IS NULL AND (
+            ({on_the_day})
+            OR t.parent_id IN (SELECT t.id FROM tasks t WHERE t.deleted_at IS NULL AND ({on_the_day}))
+         )
+         ORDER BY t.completed_at IS NOT NULL, t.due_at IS NULL, t.due_at, t.position"
+    ))?;
+    let rows = stmt.query_map(params![date, day_start, day_end], row)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Moves a task to another day, with its times on that day.
+pub fn reschedule(
+    conn: &Connection,
+    id: &str,
+    planned_on: &str,
+    due_at: Option<i64>,
+    ends_at: Option<i64>,
+    now: i64,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE tasks SET planned_on = ?2, due_at = ?3, ends_at = ?4,
+                          updated_at = ?5, synced_at = NULL
+         WHERE id = ?1",
+        params![id, planned_on, due_at, ends_at, now],
+    )?;
+    Ok(())
+}
+
+/// A task's open subtasks.
+pub fn open_children(conn: &Connection, parent_id: &str) -> Result<Vec<Task>> {
+    let mut stmt = conn.prepare(&format!(
+        "{SELECT} WHERE t.deleted_at IS NULL AND t.completed_at IS NULL AND t.parent_id = ?1
+         ORDER BY t.position"
+    ))?;
+    let rows = stmt.query_map([parent_id], row)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 /// Every open task, for search and the palette (subtasks included).
 pub fn list_open(conn: &Connection) -> Result<Vec<Task>> {
     let mut stmt = conn.prepare(&format!(
@@ -245,6 +289,49 @@ mod tests {
 
         let day = list_day(&conn, "2026-11-21", DAY_START, DAY_END).unwrap();
         assert_eq!(ids(&day), ["today", "overdue", "done today"]);
+    }
+
+    #[test]
+    fn another_day_has_its_own_tasks_without_rollover() {
+        let conn = test_db();
+        create(&conn, &TaskInput::titled("monday").on("2026-11-21"), 1).unwrap();
+        create(&conn, &TaskInput::titled("earlier").on("2026-11-19"), 1).unwrap();
+        let late = create(&conn, &TaskInput::titled("done later").on("2026-11-21"), 1).unwrap();
+        complete(&conn, &late, DAY_END + 5).unwrap();
+        let other = create(
+            &conn,
+            &TaskInput::titled("done that day").on("2026-11-18"),
+            1,
+        )
+        .unwrap();
+        complete(&conn, &other, DAY_START + 5).unwrap();
+
+        let day = list_on(&conn, "2026-11-21", DAY_START, DAY_END).unwrap();
+        assert_eq!(ids(&day), ["monday", "done later", "done that day"]);
+    }
+
+    #[test]
+    fn reschedule_moves_the_day_and_times() {
+        let conn = test_db();
+        let id = create(&conn, &TaskInput::titled("x").on("2026-11-21"), 1).unwrap();
+        let sub = create(
+            &conn,
+            &TaskInput {
+                parent_id: Some(&id),
+                ..TaskInput::titled("sub")
+            },
+            1,
+        )
+        .unwrap();
+        reschedule(&conn, &id, "2026-11-23", Some(50), Some(80), 2).unwrap();
+        let t = get(&conn, &id).unwrap().unwrap();
+        assert_eq!(
+            (t.planned_on.as_deref(), t.due_at, t.ends_at),
+            (Some("2026-11-23"), Some(50), Some(80))
+        );
+        assert_eq!(ids(&open_children(&conn, &id).unwrap()), ["sub"]);
+        complete(&conn, &sub, 3).unwrap();
+        assert!(open_children(&conn, &id).unwrap().is_empty());
     }
 
     #[test]

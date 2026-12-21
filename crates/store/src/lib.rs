@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_planning.sql"),
     include_str!("../migrations/0004_trading.sql"),
     include_str!("../migrations/0005_descriptions.sql"),
+    include_str!("../migrations/0006_session_goal.sql"),
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -91,6 +92,7 @@ pub(crate) fn test_session(conn: &Connection, task_id: &str, started_at: i64) {
             intention: "",
             task_id: Some(task_id),
             project_id: None,
+            goal_id: None,
         },
         started_at,
     )

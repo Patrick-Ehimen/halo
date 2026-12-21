@@ -19,6 +19,8 @@ const idle: TimerSnapshot = {
   autoStartBreaks: true,
   intention: "",
   taskId: null,
+  projectId: null,
+  goalId: null,
   note: "",
 };
 

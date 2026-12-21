@@ -15,6 +15,9 @@ export type TimerSnapshot = TimerSnapshot_Serialize;
 export type TimerSettings = TimerSettings_Serialize;
 export type { CheckInResponse, PresetId, SessionKind, TimerPhaseEvent, TodayFocus };
 
+/** What a focus session counts toward: a project (and so its goal), or a goal directly. */
+export type SessionTarget = { kind: "project"; id: string } | { kind: "goal"; id: string };
+
 type CommandResult<T> = { status: "ok"; data: T } | { status: "error"; error: IpcError };
 
 async function unwrap<T>(call: Promise<CommandResult<T>>): Promise<T> {
@@ -25,7 +28,15 @@ async function unwrap<T>(call: Promise<CommandResult<T>>): Promise<T> {
 
 export const timerApi = {
   state: () => unwrap(commands.timerState()),
-  start: (preset: PresetId, intention: string) => unwrap(commands.timerStart(preset, intention)),
+  start: (preset: PresetId, intention: string, target: SessionTarget | null = null) =>
+    unwrap(
+      commands.timerStart(
+        preset,
+        intention,
+        target?.kind === "project" ? target.id : null,
+        target?.kind === "goal" ? target.id : null,
+      ),
+    ),
   selectPreset: (preset: PresetId) => unwrap(commands.timerSelectPreset(preset)),
   startPending: () => unwrap(commands.timerStartPending()),
   pause: () => unwrap(commands.timerPause()),

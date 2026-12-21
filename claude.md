@@ -135,7 +135,7 @@ docs/screenshots/          # README images, rendered from design/ by scripts/scr
 
 ## Domain model (starting point)
 
-- `Session`: id, kind (pomodoro / deep / flowtime / custom), planned_secs, started_at, ended_at, overflow_secs, intention, project_id, task_id, strict, rating, distractions, notes
+- `Session`: id, kind (pomodoro / deep / flowtime / custom), planned_secs, started_at, ended_at, overflow_secs, intention, project_id, task_id, goal_id (only when started on a goal with no project), strict, rating, distractions, notes
 - `CheckIn`: session_id, at, response (focused / drifted)
 - `Goal` (target_sessions, due_on, status), `Milestone` (goal_id, due_on, done_at)
 - `Project` (goal_id, optional), `Task` (estimate_sessions, parent_id, milestone_id, planned_on, due_at, recurrence), `TimeBlock`. Sessions done is counted from `sessions.task_id`, never stored.

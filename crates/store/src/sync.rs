@@ -142,6 +142,7 @@ pub const TABLES: &[Table] = &[
             ("intention", Plain),
             ("project_id", Plain),
             ("task_id", Plain),
+            ("goal_id", Plain),
             ("strict", Bool),
             ("rating", Plain),
             ("distractions", Plain),

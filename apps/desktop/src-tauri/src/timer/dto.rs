@@ -130,6 +130,10 @@ pub struct TimerSnapshot {
     pub intention: String,
     /// The task the running focus session was started from.
     pub task_id: Option<String>,
+    /// The project the running focus session counts toward.
+    pub project_id: Option<String>,
+    /// The goal it counts toward directly, when started on a goal.
+    pub goal_id: Option<String>,
     /// A note on the running focus session.
     pub note: String,
 }
@@ -174,6 +178,8 @@ impl TimerSnapshot {
                 String::new()
             },
             task_id: None,
+            project_id: None,
+            goal_id: None,
             note: String::new(),
         }
     }

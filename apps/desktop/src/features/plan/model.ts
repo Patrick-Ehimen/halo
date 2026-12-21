@@ -2,12 +2,15 @@ import type { GoalView, PlanView, ProjectView, TaskForm, TaskView } from "./api"
 
 const MUTED = "#8A8E9E";
 
-/** Lookups over one plan view, for drawing. No time logic lives here. */
-export function model(view: PlanView) {
+/**
+ * Lookups over one plan view, for drawing. `dayTasks` are the tasks of the day
+ * being shown (today's by default). No time logic lives here.
+ */
+export function model(view: PlanView, dayTasks: TaskView[] = view.today) {
   const projects = new Map(view.projects.map((p) => [p.id, p]));
   const goals = new Map(view.goals.map((g) => [g.id, g]));
   const milestones = new Map(view.goals.flatMap((g) => g.milestones).map((m) => [m.id, m]));
-  const allTasks = new Map([...view.open, ...view.today].map((t) => [t.id, t]));
+  const allTasks = new Map([...view.open, ...dayTasks].map((t) => [t.id, t]));
 
   const projectOf = (t: TaskView): ProjectView | undefined =>
     t.projectId ? projects.get(t.projectId) : undefined;
@@ -17,9 +20,9 @@ export function model(view: PlanView) {
   };
   const colorOf = (t: TaskView): string => projectOf(t)?.color ?? goalOf(t)?.color ?? MUTED;
 
-  /** Today's top-level tasks grouped by goal (goal order), then "No goal". */
+  /** The day's top-level tasks grouped by goal (goal order), then "No goal". */
   const groups = () => {
-    const top = view.today.filter((t) => !t.parentId);
+    const top = dayTasks.filter((t) => !t.parentId);
     const byGoal = view.goals
       .map((g) => ({
         goal: g as GoalView | null,
@@ -30,7 +33,7 @@ export function model(view: PlanView) {
     return loose.length ? [...byGoal, { goal: null, tasks: loose }] : byGoal;
   };
 
-  const subtasksOf = (t: TaskView) => view.today.filter((s) => s.parentId === t.id);
+  const subtasksOf = (t: TaskView) => dayTasks.filter((s) => s.parentId === t.id);
 
   return { projects, goals, milestones, allTasks, projectOf, goalOf, colorOf, groups, subtasksOf };
 }

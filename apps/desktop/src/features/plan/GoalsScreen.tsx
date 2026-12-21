@@ -29,6 +29,7 @@ export function GoalsScreen({ selectedId, onSelect, onOpenPlan }: GoalsScreenPro
   const [goalDialog, setGoalDialog] = useState<"new" | GoalView | null>(null);
   const [projectDialog, setProjectDialog] = useState<"new" | ProjectView | null>(null);
   const [milestone, setMilestone] = useState({ title: "", dueOn: "" });
+  const [editing, setEditing] = useState<{ id: string; title: string; dueOn: string } | null>(null);
   const [confirm, setConfirm] = useState<{
     title: string;
     message: string;
@@ -291,78 +292,128 @@ export function GoalsScreen({ selectedId, onSelect, onOpenPlan }: GoalsScreenPro
                   </span>
                 </div>
                 <ul className="flex flex-col gap-1">
-                  {goal.milestones.map((ms) => (
-                    <li key={ms.id} className="group flex items-center gap-3">
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={ms.done}
-                        aria-label={ms.done ? `Reopen ${ms.title}` : `Mark ${ms.title} done`}
-                        onClick={() => void run(() => planApi.setMilestoneDone(ms.id, !ms.done))}
-                        className="flex size-11 shrink-0 items-center justify-center"
-                      >
-                        <span
-                          className="flex size-5 items-center justify-center rounded-full"
-                          style={
-                            ms.done
-                              ? { background: goal.color }
-                              : {
-                                  boxSizing: "border-box",
-                                  border: "2px solid rgba(255,255,255,0.18)",
-                                }
+                  {goal.milestones.map((ms) =>
+                    editing?.id === ms.id ? (
+                      <li key={ms.id}>
+                        <form
+                          aria-label={`Edit ${ms.title}`}
+                          className="grid grid-cols-[1fr_auto_auto] gap-2 py-1"
+                          onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void run(() =>
+                              planApi.updateMilestone(ms.id, editing.title, editing.dueOn || null),
+                            ).then((ok) => ok && setEditing(null));
+                          }}
+                        >
+                          <input
+                            aria-label="Milestone title"
+                            value={editing.title}
+                            onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                            autoFocus
+                            className={`${fieldClass} col-span-3`}
+                          />
+                          <DatePicker
+                            label={`Due date for ${ms.title}`}
+                            value={editing.dueOn}
+                            onChange={(dueOn) => setEditing({ ...editing, dueOn })}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEditing(null)}
+                            className="h-11 rounded-control px-3 text-[13px] font-medium text-text-secondary hover:bg-white/8 hover:text-text"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={!editing.title.trim()}
+                            className="h-11 rounded-control bg-focus px-4 text-[13px] font-semibold text-focus-ink disabled:opacity-40"
+                          >
+                            Save
+                          </button>
+                        </form>
+                      </li>
+                    ) : (
+                      <li key={ms.id} className="group flex items-center gap-3">
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={ms.done}
+                          aria-label={ms.done ? `Reopen ${ms.title}` : `Mark ${ms.title} done`}
+                          onClick={() => void run(() => planApi.setMilestoneDone(ms.id, !ms.done))}
+                          className="flex size-11 shrink-0 items-center justify-center"
+                        >
+                          <span
+                            className="flex size-5 items-center justify-center rounded-full"
+                            style={
+                              ms.done
+                                ? { background: goal.color }
+                                : {
+                                    boxSizing: "border-box",
+                                    border: "2px solid rgba(255,255,255,0.18)",
+                                  }
+                            }
+                          >
+                            {ms.done && (
+                              <svg
+                                width="12"
+                                height="12"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="#2A1D05"
+                                strokeWidth="3"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M5 12.5l4.5 4.5L19 7.5" />
+                              </svg>
+                            )}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Edit ${ms.title}`}
+                          onClick={() =>
+                            setEditing({ id: ms.id, title: ms.title, dueOn: ms.dueOn ?? "" })
                           }
+                          className="min-h-11 min-w-0 flex-1 rounded-control text-left hover:bg-white/4"
                         >
-                          {ms.done && (
-                            <svg
-                              width="12"
-                              height="12"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="#2A1D05"
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              aria-hidden="true"
-                            >
-                              <path d="M5 12.5l4.5 4.5L19 7.5" />
-                            </svg>
-                          )}
-                        </span>
-                      </button>
-                      <span className="min-w-0 flex-1">
-                        <span
-                          className={`block text-sm font-medium ${ms.done ? "text-text-secondary" : ""}`}
+                          <span
+                            className={`block text-sm font-medium ${ms.done ? "text-text-secondary" : ""}`}
+                          >
+                            {ms.title}
+                          </span>
+                          <span className="block text-xs text-text-muted">{ms.label}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${ms.title}`}
+                          onClick={() =>
+                            setConfirm({
+                              title: `Delete “${ms.title}”?`,
+                              message: "Tasks linked to it stay, without the milestone.",
+                              action: () => planApi.deleteMilestone(ms.id),
+                            })
+                          }
+                          className="flex size-9 items-center justify-center rounded-full text-text-muted opacity-0 group-hover:opacity-100 hover:bg-white/8 hover:text-text focus-visible:opacity-100"
                         >
-                          {ms.title}
-                        </span>
-                        <span className="block text-xs text-text-muted">{ms.label}</span>
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${ms.title}`}
-                        onClick={() =>
-                          setConfirm({
-                            title: `Delete “${ms.title}”?`,
-                            message: "Tasks linked to it stay, without the milestone.",
-                            action: () => planApi.deleteMilestone(ms.id),
-                          })
-                        }
-                        className="flex size-9 items-center justify-center rounded-full text-text-muted opacity-0 group-hover:opacity-100 hover:bg-white/8 hover:text-text focus-visible:opacity-100"
-                      >
-                        <svg
-                          width="10"
-                          height="10"
-                          viewBox="0 0 12 12"
-                          stroke="currentColor"
-                          strokeWidth="1.6"
-                          strokeLinecap="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 3l6 6M9 3l-6 6" />
-                        </svg>
-                      </button>
-                    </li>
-                  ))}
+                          <svg
+                            width="10"
+                            height="10"
+                            viewBox="0 0 12 12"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 3l6 6M9 3l-6 6" />
+                          </svg>
+                        </button>
+                      </li>
+                    ),
+                  )}
                 </ul>
                 <form
                   className="mt-2 grid grid-cols-[1fr_auto] gap-2"
@@ -484,8 +535,11 @@ export function GoalsScreen({ selectedId, onSelect, onOpenPlan }: GoalsScreenPro
                       {p.openTasks} open {p.openTasks === 1 ? "task" : "tasks"}
                     </span>
                   </span>
-                  <span className="ml-auto text-xs text-text-secondary">
-                    {sessions(p.sessionsLeft)} left
+                  <span className="ml-auto text-right text-xs text-text-secondary tabular-nums">
+                    <span className="block">{sessions(p.doneSessions)} done</span>
+                    {p.sessionsLeft > 0 && (
+                      <span className="block text-text-muted">{p.sessionsLeft} left</span>
+                    )}
                   </span>
                 </button>
               ))}

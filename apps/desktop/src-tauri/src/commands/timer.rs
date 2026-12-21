@@ -10,15 +10,23 @@ pub fn timer_state(app: AppHandle) -> Result<TimerSnapshot, IpcError> {
     Ok(timer::snapshot(&app)?)
 }
 
-/// Starts a focus session with an intention. Skips a pending break.
+/// Starts a focus session with an intention, optionally on a project or,
+/// with no project, a goal. Skips a pending break.
 #[tauri::command]
 #[specta::specta]
 pub fn timer_start(
     app: AppHandle,
     preset: PresetId,
     intention: String,
+    project_id: Option<String>,
+    goal_id: Option<String>,
 ) -> Result<TimerSnapshot, IpcError> {
-    Ok(timer::start(&app, preset, intention)?)
+    let target = match (project_id, goal_id) {
+        (Some(p), _) => timer::Target::Project(p),
+        (None, Some(g)) => timer::Target::Goal(g),
+        (None, None) => timer::Target::None,
+    };
+    Ok(timer::start(&app, preset, intention, target)?)
 }
 
 #[tauri::command]

@@ -5,6 +5,7 @@ import {
   subscribeTimer,
   timerApi,
   type PresetId,
+  type SessionTarget,
   type SessionKind,
   type TimerSettings,
   type TimerSnapshot,
@@ -19,7 +20,7 @@ type FocusState = {
   error: string | null;
   /** Loads the current state and follows timer events. Returns a cleanup. */
   connect: () => () => void;
-  start: (preset: PresetId, intention: string) => Promise<void>;
+  start: (preset: PresetId, intention: string, target?: SessionTarget | null) => Promise<void>;
   selectPreset: (preset: PresetId) => Promise<void>;
   startPending: () => Promise<void>;
   pause: () => Promise<void>;
@@ -85,7 +86,8 @@ export const useFocusStore = create<FocusState>((set, get) => {
         offPlan();
       };
     },
-    start: (preset, intention) => run(() => timerApi.start(preset, intention)),
+    start: (preset, intention, target = null) =>
+      run(() => timerApi.start(preset, intention, target)),
     selectPreset: (preset) => run(() => timerApi.selectPreset(preset)),
     startPending: () => run(timerApi.startPending),
     pause: () => run(timerApi.pause),

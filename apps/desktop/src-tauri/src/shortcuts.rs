@@ -40,7 +40,7 @@ fn start_or_pause(app: &AppHandle) -> crate::error::Result<()> {
         (Status::Paused, _) => timer::resume(app).map(drop),
         (Status::Idle, Phase::Focus) => {
             let preset = PresetId::from_kind(s.kind);
-            timer::start(app, preset, String::new()).map(drop)
+            timer::start(app, preset, String::new(), timer::Target::None).map(drop)
         }
         (Status::Idle, _) => timer::start_pending(app).map(drop),
     }

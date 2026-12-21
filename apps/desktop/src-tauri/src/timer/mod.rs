@@ -38,6 +38,8 @@ pub struct LiveTimer {
     /// The task the session was started from, and its project.
     task_id: Option<String>,
     project_id: Option<String>,
+    /// A goal picked directly, with no project.
+    goal_id: Option<String>,
     /// A note on the running session.
     note: String,
     /// The last saved focus session and its intention, for the reflection card.
@@ -54,6 +56,7 @@ impl LiveTimer {
             check_in_at: None,
             task_id: None,
             project_id: None,
+            goal_id: None,
             note: String::new(),
             last_session: None,
         }
@@ -163,12 +166,55 @@ pub fn snapshot(app: &AppHandle) -> Result<TimerSnapshot> {
     Ok(snap(&live, now_ms()))
 }
 
-pub fn start(app: &AppHandle, preset: PresetId, intention: String) -> Result<TimerSnapshot> {
+/// What a focus session counts toward, besides a task.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Target {
+    #[default]
+    None,
+    /// A project, and so its goal.
+    Project(String),
+    /// A goal directly, with no project.
+    Goal(String),
+}
+
+/// Starts a focus session, optionally on a project or a goal.
+pub fn start(
+    app: &AppHandle,
+    preset: PresetId,
+    intention: String,
+    target: Target,
+) -> Result<TimerSnapshot> {
+    {
+        let state = app.state::<AppState>();
+        let conn = state.db()?;
+        match &target {
+            Target::None => {}
+            Target::Project(id) => {
+                if !halo_store::projects::list(&conn)?
+                    .iter()
+                    .any(|p| &p.id == id)
+                {
+                    return Err(Error::Invalid("That project no longer exists"));
+                }
+            }
+            Target::Goal(id) => {
+                if halo_store::goals::get(&conn, id)?.is_none() {
+                    return Err(Error::Invalid("That goal no longer exists"));
+                }
+            }
+        }
+    }
+    let (project_id, goal_id) = match target {
+        Target::None => (None, None),
+        Target::Project(id) => (Some(id), None),
+        Target::Goal(id) => (None, Some(id)),
+    };
     act(app, |live, now| {
         let transitions = live.engine.start_focus(preset.preset(), now)?;
         live.intention = intention.trim().to_string();
         live.task_id = None;
-        live.project_id = None;
+        live.project_id = project_id.clone();
+        live.goal_id = goal_id.clone();
         live.note.clear();
         Ok(transitions)
     })
@@ -188,6 +234,7 @@ pub fn start_task(app: &AppHandle, task_id: &str, preset: PresetId) -> Result<Ti
         live.intention = task.title.clone();
         live.task_id = Some(task.id.clone());
         live.project_id = task.project_id.clone();
+        live.goal_id = None;
         live.note.clear();
         Ok(transitions)
     })
@@ -211,6 +258,8 @@ fn snap(live: &LiveTimer, now: Millis) -> TimerSnapshot {
     let mut s = TimerSnapshot::new(&live.engine, &live.intention, now);
     if s.phase == dto::TimerPhase::Focus && s.status != dto::TimerStatus::Idle {
         s.task_id = live.task_id.clone();
+        s.project_id = live.project_id.clone();
+        s.goal_id = live.goal_id.clone();
         s.note = live.note.clone();
     }
     s
@@ -307,6 +356,7 @@ fn persist(
                     intention: &live.intention,
                     task_id: live.task_id.as_deref(),
                     project_id: live.project_id.as_deref(),
+                    goal_id: live.goal_id.as_deref(),
                 };
                 let conn = state.db()?;
                 live.session_id = Some(halo_store::sessions::start(&conn, &row, ms_i64(now))?);

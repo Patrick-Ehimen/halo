@@ -44,3 +44,26 @@ Supabase project so they follow the user across Macs.
 
 Every change is a new migration here **and** a matching local migration in
 `crates/store/migrations/`. Never edit an applied migration.
+
+## Google Calendar (optional)
+
+Halo imports the next 7 days of events from the calendars ticked in Google
+Calendar, read-only, as time blocks. It needs a Google OAuth client:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a
+   project (or pick one) and enable the **Google Calendar API**.
+2. Under Google Auth Platform → Branding / Audience, set up the consent screen.
+   While it's in **Testing**, add your Google account as a test user. Google
+   expires refresh tokens for apps in Testing after 7 days, so Halo will ask
+   you to connect again weekly until the app is published.
+3. Under Data access, add the scope
+   `https://www.googleapis.com/auth/calendar.readonly`. Nothing else.
+4. Under Clients, create an OAuth client of type **Desktop app**. Desktop
+   clients accept any `http://127.0.0.1:<port>` redirect, which is how Halo
+   receives the sign-in.
+5. Put its client ID and secret in `.env.cloud` as `HALO_GOOGLE_CLIENT_ID`
+   and `HALO_GOOGLE_CLIENT_SECRET`, then rebuild. (Google doesn't treat a
+   desktop client's secret as confidential.)
+
+The Google token lives in the macOS Keychain. Imported events sync to your
+other Macs like any time block; disconnecting removes them everywhere.

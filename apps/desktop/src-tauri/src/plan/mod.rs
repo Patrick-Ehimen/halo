@@ -13,8 +13,8 @@ use halo_store::{goals, milestones, projects, tasks, time_blocks};
 use tauri::AppHandle;
 use tauri_specta::Event;
 
-use dto::{BlockView, GoalView, MilestoneView, ProjectView, TaskView};
-pub use dto::{GoalForm, PlanChanged, PlanView, ProjectForm, QuickAddPreview, TaskForm};
+use dto::{BlockView, DayOption, GoalView, MilestoneView, ProjectView, TaskView};
+pub use dto::{DayPlan, GoalForm, PlanChanged, PlanView, ProjectForm, QuickAddPreview, TaskForm};
 
 use crate::error::{Error, Result};
 use crate::state::AppState;
@@ -59,6 +59,7 @@ fn view_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, now: i64) -> Result<PlanVie
 
     let goal_rows = goals::list(conn)?;
     let project_rows = projects::list(conn)?;
+    let project_done = projects::session_counts(conn)?;
     let milestone_rows = milestones::list(conn)?;
     let recent = goals::counts(conn, now - i64::from(halo_plan::PACE_WEEKS) * 7 * DAY_MS)?;
     let this_week = goals::counts(conn, week_start)?;
@@ -145,6 +146,7 @@ fn view_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, now: i64) -> Result<PlanVie
                 color: p.color.clone(),
                 description: p.description.clone(),
                 open_tasks: u32::try_from(open.len()).unwrap_or(u32::MAX),
+                done_sessions: project_done.get(&p.id).copied().unwrap_or(0),
                 sessions_left: open
                     .iter()
                     .map(|t| t.estimate_sessions.saturating_sub(t.done_sessions))
@@ -153,7 +155,63 @@ fn view_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, now: i64) -> Result<PlanVie
         })
         .collect();
 
-    let blocks = time_blocks::list_between(conn, day_start, day_end)?
+    let blocks = blocks_on(conn, tz, today)?;
+
+    Ok(PlanView {
+        date_label: today.format("%A, %-d %B").to_string(),
+        date: today_s,
+        now_minute,
+        goals: goals_out,
+        projects: projects_out,
+        today: day_tasks
+            .iter()
+            .map(|t| task_view(tz, t, today, today))
+            .collect(),
+        open: open_tasks
+            .iter()
+            .map(|t| task_view(tz, t, today, today))
+            .collect(),
+        blocks,
+        prev_date: ymd(shift(today, -1)),
+        next_date: ymd(shift(today, 1)),
+        move_to: move_options(today),
+    })
+}
+
+/// One day's plan, from the user's local `date`.
+pub fn day(state: &AppState, date: &str) -> Result<DayPlan> {
+    let date = parse_date(date).ok_or(Error::Invalid("Use a date like 2026-11-30"))?;
+    day_in(&*state.db()?, &Local, date, now_i64())
+}
+
+fn day_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, date: NaiveDate, now: i64) -> Result<DayPlan> {
+    let (today, now_minute) = local_minute(tz, now).ok_or(Error::Invalid("Bad clock time"))?;
+    let date_s = ymd(date);
+    let (day_start, day_end) = day_bounds(tz, date);
+    // Today rolls open tasks forward; other days show only their own.
+    let rows = if date == today {
+        tasks::list_day(conn, &date_s, day_start, day_end)?
+    } else {
+        tasks::list_on(conn, &date_s, day_start, day_end)?
+    };
+    Ok(DayPlan {
+        date_label: date.format("%A, %-d %B").to_string(),
+        title: day_title(date, today),
+        is_today: date == today,
+        is_past: date < today,
+        prev_date: ymd(shift(date, -1)),
+        next_date: ymd(shift(date, 1)),
+        now_minute: (date == today).then_some(now_minute),
+        tasks: rows.iter().map(|t| task_view(tz, t, date, today)).collect(),
+        blocks: blocks_on(conn, tz, date)?,
+        date: date_s,
+    })
+}
+
+/// The blocks on a local day, clipped to it.
+fn blocks_on<Tz: TimeZone>(conn: &Connection, tz: &Tz, day: NaiveDate) -> Result<Vec<BlockView>> {
+    let (day_start, day_end) = day_bounds(tz, day);
+    Ok(time_blocks::list_between(conn, day_start, day_end)?
         .into_iter()
         .map(|b| {
             let minute = |ms: i64| -> u32 {
@@ -178,34 +236,70 @@ fn view_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, now: i64) -> Result<PlanVie
                 end_minute: end,
             }
         })
-        .collect();
-
-    Ok(PlanView {
-        date_label: today.format("%A, %-d %B").to_string(),
-        date: today_s,
-        now_minute,
-        goals: goals_out,
-        projects: projects_out,
-        today: day_tasks.iter().map(|t| task_view(tz, t, today)).collect(),
-        open: open_tasks.iter().map(|t| task_view(tz, t, today)).collect(),
-        blocks,
-    })
+        .collect())
 }
 
-fn task_view<Tz: TimeZone>(tz: &Tz, t: &tasks::Task, today: NaiveDate) -> TaskView {
+fn ymd(d: NaiveDate) -> String {
+    d.format("%Y-%m-%d").to_string()
+}
+
+/// `d` moved by whole days (unchanged at the ends of the calendar).
+fn shift(d: NaiveDate, days: i64) -> NaiveDate {
+    let n = Days::new(days.unsigned_abs());
+    if days < 0 {
+        d.checked_sub_days(n)
+    } else {
+        d.checked_add_days(n)
+    }
+    .unwrap_or(d)
+}
+
+/// "Today plan", "Yesterday's plan", "Monday's plan", "Plan for 12 Nov".
+fn day_title(date: NaiveDate, today: NaiveDate) -> String {
+    match (date - today).num_days() {
+        0 => "Today plan".into(),
+        -1 => "Yesterday's plan".into(),
+        1 => "Tomorrow's plan".into(),
+        -6..=6 => format!("{}'s plan", date.format("%A")),
+        _ => format!("Plan for {}", date.format("%-d %b %Y")),
+    }
+}
+
+/// Today, tomorrow, then the next five days by name.
+fn move_options(today: NaiveDate) -> Vec<DayOption> {
+    (0..7)
+        .map(|n| {
+            let date = shift(today, n);
+            DayOption {
+                date: ymd(date),
+                label: match n {
+                    0 => "Today".into(),
+                    1 => "Tomorrow".into(),
+                    _ => date.format("%A").to_string(),
+                },
+            }
+        })
+        .collect()
+}
+
+/// A task as seen on `day` (the day being shown), with `today` for what's
+/// overdue and for words like "Tomorrow".
+fn task_view<Tz: TimeZone>(tz: &Tz, t: &tasks::Task, day: NaiveDate, today: NaiveDate) -> TaskView {
     let planned = t.planned_on.as_deref().and_then(parse_date);
     let due = t.due_at.and_then(|ms| local_minute(tz, ms));
     let end = t.ends_at.and_then(|ms| local_minute(tz, ms));
     let completed = t.completed_at.is_some();
     let overdue = !completed && planned.is_some_and(|d| d < today);
     let when_label = match (due, planned) {
+        (Some((date, minute)), _) if date == day => Some(hhmm(minute)),
         (Some((date, minute)), _) => Some(match day_word(date, today) {
-            Some(word) if word == "Today" => hhmm(minute),
             Some(word) => format!("{word} {}", hhmm(minute)),
             None => format!("{} {}", date.format("%a %-d %b"), hhmm(minute)),
         }),
+        // Looking back at its own day: it's still open, on today's list.
+        (None, Some(date)) if overdue && date == day => Some("Carried to today".into()),
         (None, Some(date)) if overdue => Some(format!("From {}", date.format("%a %-d %b"))),
-        (None, Some(date)) if date != today => {
+        (None, Some(date)) if date != day => {
             day_word(date, today).or_else(|| Some(date.format("%a %-d %b").to_string()))
         }
         _ => None,
@@ -219,9 +313,9 @@ fn task_view<Tz: TimeZone>(tz: &Tz, t: &tasks::Task, today: NaiveDate) -> TaskVi
         estimate_sessions: t.estimate_sessions,
         done_sessions: t.done_sessions,
         planned_on: t.planned_on.clone(),
-        due_minute: due.filter(|(d, _)| *d == today).map(|(_, m)| m),
+        due_minute: due.filter(|(d, _)| *d == day).map(|(_, m)| m),
         due_time: due.map(|(_, m)| hhmm(m)),
-        due_end_minute: due.filter(|(d, _)| *d == today).map(|(d, m)| match end {
+        due_end_minute: due.filter(|(d, _)| *d == day).map(|(d, m)| match end {
             Some((end_day, end_m)) if end_day == d => end_m.max(m),
             Some(_) => 1440,
             None => (m + t.estimate_sessions.max(1) * TIMELINE_SESSION_MINUTES).min(1440),
@@ -399,6 +493,22 @@ pub fn create_milestone(
     Ok(milestones::create(
         &*state.db()?,
         goal_id,
+        title,
+        due_on,
+        now_i64(),
+    )?)
+}
+
+pub fn update_milestone(
+    state: &AppState,
+    id: &str,
+    title: &str,
+    due_on: Option<&str>,
+) -> Result<()> {
+    let (title, due_on) = (valid_title(title)?, valid_date(due_on)?);
+    Ok(milestones::update(
+        &*state.db()?,
+        id,
         title,
         due_on,
         now_i64(),
@@ -589,13 +699,8 @@ fn complete_task_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: &str, now: i64
         .map_or(today, |d| d.max(today));
     let next = rule.next_after(from);
     let next_s = next.format("%Y-%m-%d").to_string();
-    let on_next = |ms: i64| {
-        tz.timestamp_millis_opt(ms)
-            .single()
-            .map(|t| at_local(tz, next, t.naive_local().time()))
-    };
-    let due_at = task.due_at.and_then(on_next);
-    let ends_at = task.ends_at.and_then(on_next);
+    let due_at = task.due_at.and_then(|ms| same_time_on(tz, ms, next));
+    let ends_at = task.ends_at.and_then(|ms| same_time_on(tz, ms, next));
     tasks::create(
         conn,
         &tasks::TaskInput {
@@ -615,6 +720,81 @@ fn complete_task_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: &str, now: i64
     Ok(())
 }
 
+/// The same local time of day as `ms`, on `day`.
+fn same_time_on<Tz: TimeZone>(tz: &Tz, ms: i64, day: NaiveDate) -> Option<i64> {
+    tz.timestamp_millis_opt(ms)
+        .single()
+        .map(|t| at_local(tz, day, t.naive_local().time()))
+}
+
+/// Moves open tasks to another day, keeping their times of day.
+pub fn move_tasks(state: &AppState, ids: &[String], to: &str) -> Result<()> {
+    let mut conn = state.db()?;
+    let tx = conn.transaction().map_err(halo_store::Error::from)?;
+    move_tasks_in(&tx, &Local, ids, to, now_i64())?;
+    tx.commit().map_err(halo_store::Error::from)?;
+    Ok(())
+}
+
+/// Each task (and its open subtasks) goes to `to` at the same times of day,
+/// and its blocks on the day it was planned for go with it. Finished tasks
+/// stay where they are, as a record of the day.
+fn move_tasks_in<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    ids: &[String],
+    to: &str,
+    now: i64,
+) -> Result<()> {
+    let to_day = parse_date(to).ok_or(Error::Invalid("Pick a day to move it to"))?;
+    if to_day < today_in(tz, now)? {
+        return Err(Error::Invalid("Pick today or a later day"));
+    }
+    for id in ids {
+        let task = tasks::get(conn, id)?.ok_or(Error::Invalid("That task no longer exists"))?;
+        if task.completed_at.is_some() {
+            continue;
+        }
+        move_one(conn, tz, &task, to_day, now)?;
+        for sub in tasks::open_children(conn, &task.id)? {
+            // Subtasks with no day of their own already follow their parent.
+            if sub.planned_on.is_some() {
+                move_one(conn, tz, &sub, to_day, now)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn move_one<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    task: &tasks::Task,
+    to: NaiveDate,
+    now: i64,
+) -> Result<()> {
+    let due_at = task.due_at.and_then(|ms| same_time_on(tz, ms, to));
+    // Keep its length, even when it runs past midnight.
+    let ends_at = match (task.due_at, due_at, task.ends_at) {
+        (Some(old), Some(new), Some(end)) => Some(new + (end - old)),
+        (_, _, end) => end.and_then(|ms| same_time_on(tz, ms, to)),
+    };
+    tasks::reschedule(conn, &task.id, &ymd(to), due_at, ends_at, now)?;
+    let Some(from) = task.planned_on.as_deref().and_then(parse_date) else {
+        return Ok(());
+    };
+    if from == to {
+        return Ok(());
+    }
+    let (start, end) = day_bounds(tz, from);
+    for b in time_blocks::list_for_task(conn, &task.id, start, end)? {
+        if let Some(s) = same_time_on(tz, b.starts_at, to) {
+            time_blocks::reschedule(conn, &b.id, s, s + (b.ends_at - b.starts_at), now)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn reopen_task(state: &AppState, id: &str) -> Result<()> {
     Ok(tasks::reopen(&*state.db()?, id, now_i64())?)
 }
@@ -623,16 +803,18 @@ pub fn delete_task(state: &AppState, id: &str) -> Result<()> {
     Ok(tasks::delete(&*state.db()?, id, now_i64())?)
 }
 
-/// Puts a block on today's timeline, `minutes` long from `start` (local `HH:MM`).
+/// Puts a block on a day's timeline (today when `date` is `None`), `minutes`
+/// long from `start` (local `HH:MM`).
 pub fn create_block(
     state: &AppState,
     task_id: Option<&str>,
     title: &str,
+    date: Option<&str>,
     start: &str,
     minutes: u32,
 ) -> Result<String> {
     let (title, now) = (valid_title(title)?, now_i64());
-    let (start, end) = block_span(&Local, now, start, minutes)?;
+    let (start, end) = block_span(&Local, now, date, start, minutes)?;
     Ok(time_blocks::create(
         &*state.db()?,
         &time_blocks::BlockInput {
@@ -646,9 +828,16 @@ pub fn create_block(
     )?)
 }
 
-pub fn move_block(state: &AppState, id: &str, start: &str, minutes: u32) -> Result<()> {
+/// Moves or resizes a block on a day (today when `date` is `None`).
+pub fn move_block(
+    state: &AppState,
+    id: &str,
+    date: Option<&str>,
+    start: &str,
+    minutes: u32,
+) -> Result<()> {
     let now = now_i64();
-    let (start, end) = block_span(&Local, now, start, minutes)?;
+    let (start, end) = block_span(&Local, now, date, start, minutes)?;
     Ok(time_blocks::reschedule(&*state.db()?, id, start, end, now)?)
 }
 
@@ -656,11 +845,20 @@ pub fn delete_block(state: &AppState, id: &str) -> Result<()> {
     Ok(time_blocks::delete(&*state.db()?, id, now_i64())?)
 }
 
-fn block_span<Tz: TimeZone>(tz: &Tz, now: i64, start: &str, minutes: u32) -> Result<(i64, i64)> {
+fn block_span<Tz: TimeZone>(
+    tz: &Tz,
+    now: i64,
+    date: Option<&str>,
+    start: &str,
+    minutes: u32,
+) -> Result<(i64, i64)> {
     if minutes == 0 || minutes > 12 * 60 {
         return Err(Error::Invalid("Pick a length up to 12 hours"));
     }
-    let today = today_in(tz, now)?;
+    let today = match valid_date(date)?.and_then(parse_date) {
+        Some(d) => d,
+        None => today_in(tz, now)?,
+    };
     let start_t = NaiveTime::parse_from_str(start.trim(), "%H:%M")
         .map_err(|_| Error::Invalid("Use a start time like 09:30"))?;
     let start = at_local(tz, today, start_t);
@@ -969,11 +1167,11 @@ mod tests {
 
     #[test]
     fn blocks_land_on_the_local_day() {
-        let (start, end) = block_span(&Lagos, now(), "09:30", 100).unwrap();
+        let (start, end) = block_span(&Lagos, now(), None, "09:30", 100).unwrap();
         assert_eq!(local_minute(&Lagos, start).unwrap().1, 570);
         assert_eq!(end - start, 100 * 60_000);
-        assert!(block_span(&Lagos, now(), "9.30", 50).is_err());
-        assert!(block_span(&Lagos, now(), "09:30", 0).is_err());
+        assert!(block_span(&Lagos, now(), None, "9.30", 50).is_err());
+        assert!(block_span(&Lagos, now(), None, "09:30", 0).is_err());
     }
 
     #[test]
@@ -1012,7 +1210,7 @@ mod tests {
         let mut f = form("Write tests");
         f.due_time = Some("15:00".into());
         let id = create_task_in(&conn, &Lagos, &f, now()).unwrap();
-        let (start, end) = block_span(&Lagos, now(), "15:00", 50).unwrap();
+        let (start, end) = block_span(&Lagos, now(), None, "15:00", 50).unwrap();
         let input = time_blocks::BlockInput {
             task_id: Some(&id),
             title: "Write tests",
@@ -1028,8 +1226,164 @@ mod tests {
         let (from, to) = day_bounds(&Lagos, NaiveDate::from_ymd_opt(2026, 11, 21).unwrap());
         let blocks = time_blocks::list_between(&conn, from, to).unwrap();
         assert_eq!(blocks.len(), 1, "moved, not copied");
-        let (moved, _) = block_span(&Lagos, now(), "16:00", 50).unwrap();
+        let (moved, _) = block_span(&Lagos, now(), None, "16:00", 50).unwrap();
         assert_eq!(blocks[0].starts_at, moved);
         assert_eq!(blocks[0].ends_at - blocks[0].starts_at, 50 * 60_000);
+    }
+
+    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn an_earlier_day_shows_its_own_plan_not_the_rollover() {
+        let conn = db();
+        let mut f = form("left open");
+        f.planned_on = Some("2026-11-20".into());
+        create_task_in(&conn, &Lagos, &f, now()).unwrap();
+        let mut f = form("done that day");
+        f.planned_on = Some("2026-11-20".into());
+        f.due_time = Some("09:00".into());
+        let done = create_task_in(&conn, &Lagos, &f, now()).unwrap();
+        tasks::complete(&conn, &done, now() - DAY_MS).unwrap();
+        let mut f = form("older");
+        f.planned_on = Some("2026-11-18".into());
+        create_task_in(&conn, &Lagos, &f, now()).unwrap();
+
+        let v = day_in(&conn, &Lagos, day(2026, 11, 20), now()).unwrap();
+        assert_eq!(v.title, "Yesterday's plan");
+        assert_eq!(v.date_label, "Friday, 20 November");
+        assert!(v.is_past && !v.is_today);
+        assert_eq!(
+            (v.prev_date.as_str(), v.next_date.as_str()),
+            ("2026-11-19", "2026-11-21")
+        );
+        assert_eq!(v.now_minute, None);
+        let titles: Vec<&str> = v.tasks.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["left open", "done that day"]);
+        assert_eq!(v.tasks[0].when_label.as_deref(), Some("Carried to today"));
+        // Timed on its own day, so it sits on that day's timeline.
+        assert_eq!(v.tasks[1].due_minute, Some(9 * 60));
+
+        // Today still rolls both open ones forward.
+        let today = day_in(&conn, &Lagos, day(2026, 11, 21), now()).unwrap();
+        assert!(today.is_today);
+        assert_eq!(today.title, "Today plan");
+        assert_eq!(today.now_minute, Some(628));
+        assert_eq!(today.tasks.len(), 2);
+        assert_eq!(
+            day_in(&conn, &Lagos, day(2026, 11, 23), now())
+                .unwrap()
+                .title,
+            "Monday's plan"
+        );
+    }
+
+    #[test]
+    fn moving_a_task_keeps_its_times_and_takes_its_block_and_subtasks() {
+        let conn = db();
+        let mut f = form("Write tests");
+        f.due_time = Some("15:00".into());
+        f.end_time = Some("15:50".into());
+        let id = create_task_in(&conn, &Lagos, &f, now()).unwrap();
+        let mut sub = form("fixtures");
+        sub.parent_id = Some(id.clone());
+        sub.planned_on = Some("2026-11-21".into());
+        let sub_id = create_task_in(&conn, &Lagos, &sub, now()).unwrap();
+        let (start, end) = block_span(&Lagos, now(), None, "15:00", 50).unwrap();
+        let input = time_blocks::BlockInput {
+            task_id: Some(&id),
+            title: "Write tests",
+            starts_at: start,
+            ends_at: end,
+            kind: "focus",
+        };
+        time_blocks::create(&conn, &input, now()).unwrap();
+
+        move_tasks_in(
+            &conn,
+            &Lagos,
+            std::slice::from_ref(&id),
+            "2026-11-23",
+            now(),
+        )
+        .unwrap();
+
+        let t = tasks::get(&conn, &id).unwrap().unwrap();
+        assert_eq!(t.planned_on.as_deref(), Some("2026-11-23"));
+        let (d, m) = local_minute(&Lagos, t.due_at.unwrap()).unwrap();
+        assert_eq!((d, m), (day(2026, 11, 23), 15 * 60));
+        assert_eq!(t.ends_at.unwrap() - t.due_at.unwrap(), 50 * 60_000);
+        let s = tasks::get(&conn, &sub_id).unwrap().unwrap();
+        assert_eq!(s.planned_on.as_deref(), Some("2026-11-23"));
+
+        let today = day_in(&conn, &Lagos, day(2026, 11, 21), now()).unwrap();
+        assert!(today.tasks.is_empty() && today.blocks.is_empty());
+        let monday = day_in(&conn, &Lagos, day(2026, 11, 23), now()).unwrap();
+        assert_eq!(monday.tasks.len(), 2);
+        assert_eq!(monday.blocks.len(), 1);
+        assert_eq!(monday.blocks[0].label, "15:00–15:50");
+    }
+
+    #[test]
+    fn moving_skips_finished_tasks_and_refuses_the_past() {
+        let conn = db();
+        let mut f = form("done");
+        f.planned_on = Some("2026-11-21".into());
+        let done = create_task_in(&conn, &Lagos, &f, now()).unwrap();
+        tasks::complete(&conn, &done, now()).unwrap();
+        let mut f = form("overdue");
+        f.planned_on = Some("2026-11-19".into());
+        let late = create_task_in(&conn, &Lagos, &f, now()).unwrap();
+
+        let err = move_tasks_in(
+            &conn,
+            &Lagos,
+            std::slice::from_ref(&late),
+            "2026-11-20",
+            now(),
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "Pick today or a later day");
+
+        move_tasks_in(
+            &conn,
+            &Lagos,
+            &[done.clone(), late.clone()],
+            "2026-11-22",
+            now(),
+        )
+        .unwrap();
+        let get = |id: &str| tasks::get(&conn, id).unwrap().unwrap().planned_on;
+        assert_eq!(get(&done).as_deref(), Some("2026-11-21"));
+        assert_eq!(get(&late).as_deref(), Some("2026-11-22"));
+    }
+
+    #[test]
+    fn move_options_name_the_coming_week() {
+        let opts = move_options(day(2026, 11, 21));
+        let labels: Vec<&str> = opts.iter().map(|o| o.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Today",
+                "Tomorrow",
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday"
+            ]
+        );
+        assert_eq!(opts[1].date, "2026-11-22");
+    }
+
+    #[test]
+    fn blocks_can_go_on_another_day() {
+        let (start, _) = block_span(&Lagos, now(), Some("2026-11-24"), "09:30", 50).unwrap();
+        assert_eq!(
+            local_minute(&Lagos, start).unwrap(),
+            (day(2026, 11, 24), 570)
+        );
     }
 }

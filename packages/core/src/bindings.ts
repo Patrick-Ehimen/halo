@@ -18,6 +18,14 @@ export const commands = {
 	cloudSignOut: (options?: InvokeOptions) => typedError<CloudStatus_Serialize, IpcError>(__TAURI_INVOKE("cloud_sign_out", undefined, options)),
 	/**  Syncs now instead of waiting for the next round. */
 	cloudSyncNow: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cloud_sync_now", undefined, options),
+	/**  Whether Google Calendar can be connected here, and how it's doing. */
+	calendarStatus: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarStatus_Serialize>("calendar_status", undefined, options),
+	/**  Connects Google Calendar in the browser, then imports events. */
+	calendarConnect: (options?: InvokeOptions) => typedError<CalendarStatus_Serialize, IpcError>(__TAURI_INVOKE("calendar_connect", undefined, options)),
+	/**  Imports events now instead of waiting. */
+	calendarRefresh: (options?: InvokeOptions) => __TAURI_INVOKE<void>("calendar_refresh", undefined, options),
+	/**  Disconnects Google Calendar and removes its events from the timeline. */
+	calendarDisconnect: (options?: InvokeOptions) => typedError<CalendarStatus_Serialize, IpcError>(__TAURI_INVOKE("calendar_disconnect", undefined, options)),
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo, IpcError>(__TAURI_INVOKE("app_info", undefined, options)),
 	/**  Shows the main window (and closes the popover). */
 	openMainWindow: (options?: InvokeOptions) => __TAURI_INVOKE<void>("open_main_window", undefined, options),
@@ -42,6 +50,8 @@ export const commands = {
 	/**  Saves a note on the running focus session. */
 	timerSetNote: (note: string, options?: InvokeOptions) => typedError<TimerSnapshot_Serialize, IpcError>(__TAURI_INVOKE("timer_set_note", { note }, options)),
 	planView: (options?: InvokeOptions) => typedError<PlanView_Serialize, IpcError>(__TAURI_INVOKE("plan_view", undefined, options)),
+	/**  One day's plan: an earlier day as it went, or a later one as planned. */
+	planDay: (date: string, options?: InvokeOptions) => typedError<DayPlan_Serialize, IpcError>(__TAURI_INVOKE("plan_day", { date }, options)),
 	quickAddPreview: (text: string, options?: InvokeOptions) => typedError<QuickAddPreview_Serialize, IpcError>(__TAURI_INVOKE("quick_add_preview", { text }, options)),
 	quickAdd: (text: string, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("quick_add", { text }, options)),
 	goalCreate: (form: GoalForm_Deserialize, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("goal_create", { form }, options)),
@@ -49,6 +59,7 @@ export const commands = {
 	goalSetDone: (id: string, done: boolean, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("goal_set_done", { id, done }, options)),
 	goalDelete: (id: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("goal_delete", { id }, options)),
 	milestoneCreate: (goalId: string, title: string, dueOn: string | null, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("milestone_create", { goalId, title, dueOn }, options)),
+	milestoneUpdate: (id: string, title: string, dueOn: string | null, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("milestone_update", { id, title, dueOn }, options)),
 	milestoneSetDone: (id: string, done: boolean, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("milestone_set_done", { id, done }, options)),
 	milestoneDelete: (id: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("milestone_delete", { id }, options)),
 	projectCreate: (form: ProjectForm_Deserialize, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("project_create", { form }, options)),
@@ -58,15 +69,20 @@ export const commands = {
 	taskUpdate: (id: string, form: TaskForm_Deserialize, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("task_update", { id, form }, options)),
 	/**  Finishes a task; a repeating one comes back on its next day. */
 	taskComplete: (id: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("task_complete", { id }, options)),
+	/**  Moves open tasks to another day (`YYYY-MM-DD`), times and blocks with them. */
+	taskMove: (ids: string[], to: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("task_move", { ids, to }, options)),
 	taskReopen: (id: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("task_reopen", { id }, options)),
 	taskDelete: (id: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("task_delete", { id }, options)),
-	/**  Puts a block on today's timeline. */
-	blockCreate: (taskId: string | null, title: string, start: string, minutes: number, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("block_create", { taskId, title, start, minutes }, options)),
-	blockMove: (id: string, start: string, minutes: number, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("block_move", { id, start, minutes }, options)),
+	/**  Puts a block on a day's timeline; today when `date` is null. */
+	blockCreate: (taskId: string | null, title: string, date: string | null, start: string, minutes: number, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("block_create", { taskId, title, date, start, minutes }, options)),
+	blockMove: (id: string, date: string | null, start: string, minutes: number, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("block_move", { id, date, start, minutes }, options)),
 	blockDelete: (id: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("block_delete", { id }, options)),
 	timerState: (options?: InvokeOptions) => typedError<TimerSnapshot_Serialize, IpcError>(__TAURI_INVOKE("timer_state", undefined, options)),
-	/**  Starts a focus session with an intention. Skips a pending break. */
-	timerStart: (preset: PresetId, intention: string, options?: InvokeOptions) => typedError<TimerSnapshot_Serialize, IpcError>(__TAURI_INVOKE("timer_start", { preset, intention }, options)),
+	/**
+	 *  Starts a focus session with an intention, optionally on a project or,
+	 *  with no project, a goal. Skips a pending break.
+	 */
+	timerStart: (preset: PresetId, intention: string, projectId: string | null, goalId: string | null, options?: InvokeOptions) => typedError<TimerSnapshot_Serialize, IpcError>(__TAURI_INVOKE("timer_start", { preset, intention, projectId, goalId }, options)),
 	timerSelectPreset: (preset: PresetId, options?: InvokeOptions) => typedError<TimerSnapshot_Serialize, IpcError>(__TAURI_INVOKE("timer_select_preset", { preset }, options)),
 	/**  Starts the waiting phase: a pending break, or focus with the current preset. */
 	timerStartPending: (options?: InvokeOptions) => typedError<TimerSnapshot_Serialize, IpcError>(__TAURI_INVOKE("timer_start_pending", undefined, options)),
@@ -113,6 +129,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	calendarStatus: makeEvent<CalendarStatus_Serialize, CalendarStatus_Deserialize>("calendar-status"),
 	cloudStatus: makeEvent<CloudStatus_Serialize, CloudStatus_Deserialize>("cloud-status"),
 	planChanged: makeEvent<PlanChanged, PlanChanged>("plan://changed"),
 	timerPhase: makeEvent<TimerPhaseEvent, TimerPhaseEvent>("timer://phase"),
@@ -168,6 +185,37 @@ export type BlockView_Serialize = {
 	/**  Local `HH:MM` it starts, and its length, for editing. */
 	startTime: string,
 	minutes: number,
+};
+
+/**  What the Google Calendar controls show. */
+export type CalendarStatus = CalendarStatus_Serialize | CalendarStatus_Deserialize;
+
+/**  What the Google Calendar controls show. */
+export type CalendarStatus_Deserialize = {
+	/**  This build has a Google client to connect with. */
+	available: boolean,
+	connected: boolean,
+	/**  Waiting for the browser sign-in. */
+	connecting: boolean,
+	importing: boolean,
+	email?: string | null,
+	/**  "Updated at 17:20". */
+	lastImport?: string | null,
+	error?: string | null,
+};
+
+/**  What the Google Calendar controls show. */
+export type CalendarStatus_Serialize = {
+	/**  This build has a Google client to connect with. */
+	available: boolean,
+	connected: boolean,
+	/**  Waiting for the browser sign-in. */
+	connecting: boolean,
+	importing: boolean,
+	email: string | null,
+	/**  "Updated at 17:20". */
+	lastImport: string | null,
+	error: string | null,
 };
 
 export type ChartDay = {
@@ -293,6 +341,63 @@ export type CloudStatus_Serialize = {
 	lastSynced: string | null,
 	/**  Why the last sync didn't finish, in words for the user. */
 	error: string | null,
+};
+
+/**  A day offered in the "Move to" list. */
+export type DayOption = {
+	/**  `YYYY-MM-DD`. */
+	date: string,
+	/**  "Today", "Tomorrow", "Thursday". */
+	label: string,
+};
+
+/**  One day's plan, for looking back at an earlier day or ahead to a later one. */
+export type DayPlan = DayPlan_Serialize | DayPlan_Deserialize;
+
+/**  One day's plan, for looking back at an earlier day or ahead to a later one. */
+export type DayPlan_Deserialize = {
+	date: string,
+	/**  "Monday, 30 November". */
+	dateLabel: string,
+	/**  "Today plan", "Yesterday's plan", "Monday's plan", "Plan for 12 Nov". */
+	title: string,
+	isToday: boolean,
+	/**  Before today: shown as a record, so nothing new is planned onto it. */
+	isPast: boolean,
+	/**  The days either side, for stepping through. */
+	prevDate: string,
+	nextDate: string,
+	/**  Minutes from local midnight, only when the day is today. */
+	nowMinute?: number | null,
+	/**
+	 *  Today: open tasks up to today and what was finished. Another day: what
+	 *  was planned for it and what was finished on it. Subtasks included.
+	 */
+	tasks: TaskView_Deserialize[],
+	blocks: BlockView_Deserialize[],
+};
+
+/**  One day's plan, for looking back at an earlier day or ahead to a later one. */
+export type DayPlan_Serialize = {
+	date: string,
+	/**  "Monday, 30 November". */
+	dateLabel: string,
+	/**  "Today plan", "Yesterday's plan", "Monday's plan", "Plan for 12 Nov". */
+	title: string,
+	isToday: boolean,
+	/**  Before today: shown as a record, so nothing new is planned onto it. */
+	isPast: boolean,
+	/**  The days either side, for stepping through. */
+	prevDate: string,
+	nextDate: string,
+	/**  Minutes from local midnight, only when the day is today. */
+	nowMinute: number | null,
+	/**
+	 *  Today: open tasks up to today and what was finished. Another day: what
+	 *  was planned for it and what was finished on it. Subtasks included.
+	 */
+	tasks: TaskView_Serialize[],
+	blocks: BlockView_Serialize[],
 };
 
 export type ExportFormat = "csv" | "json";
@@ -486,6 +591,11 @@ export type PlanView_Deserialize = {
 	/**  Every open top-level task, for the Goals screen and the palette. */
 	open: TaskView_Deserialize[],
 	blocks: BlockView_Deserialize[],
+	/**  Yesterday and tomorrow, for stepping through days. */
+	prevDate: string,
+	nextDate: string,
+	/**  Days a task can be moved to: today, tomorrow and the rest of the week. */
+	moveTo: DayOption[],
 };
 
 /**  Everything the Today plan and Goals screens draw. */
@@ -502,6 +612,11 @@ export type PlanView_Serialize = {
 	/**  Every open top-level task, for the Goals screen and the palette. */
 	open: TaskView_Serialize[],
 	blocks: BlockView_Serialize[],
+	/**  Yesterday and tomorrow, for stepping through days. */
+	prevDate: string,
+	nextDate: string,
+	/**  Days a task can be moved to: today, tomorrow and the rest of the week. */
+	moveTo: DayOption[],
 };
 
 export type Prefs = Prefs_Serialize | Prefs_Deserialize;
@@ -574,6 +689,8 @@ export type ProjectView_Deserialize = {
 	color: string,
 	description: string,
 	openTasks: number,
+	/**  Finished sessions on the project. */
+	doneSessions: number,
 	/**  Estimated sessions left on its open tasks. */
 	sessionsLeft: number,
 };
@@ -585,6 +702,8 @@ export type ProjectView_Serialize = {
 	color: string,
 	description: string,
 	openTasks: number,
+	/**  Finished sessions on the project. */
+	doneSessions: number,
 	/**  Estimated sessions left on its open tasks. */
 	sessionsLeft: number,
 };
@@ -876,6 +995,10 @@ export type TimerSnapshot_Deserialize = {
 	intention: string,
 	/**  The task the running focus session was started from. */
 	taskId?: string | null,
+	/**  The project the running focus session counts toward. */
+	projectId?: string | null,
+	/**  The goal it counts toward directly, when started on a goal. */
+	goalId?: string | null,
 	/**  A note on the running focus session. */
 	note: string,
 };
@@ -904,6 +1027,10 @@ export type TimerSnapshot_Serialize = {
 	intention: string,
 	/**  The task the running focus session was started from. */
 	taskId: string | null,
+	/**  The project the running focus session counts toward. */
+	projectId: string | null,
+	/**  The goal it counts toward directly, when started on a goal. */
+	goalId: string | null,
 	/**  A note on the running focus session. */
 	note: string,
 };

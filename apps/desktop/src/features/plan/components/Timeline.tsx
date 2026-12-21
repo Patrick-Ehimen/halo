@@ -11,13 +11,16 @@ type Item = {
   /** Blocks can be edited and removed; timed tasks are shown from their due time. */
   blockId?: string;
   taskId?: string;
+  /** A Google Calendar event: dashed, and not editable here. */
+  event?: boolean;
 };
 
 type TimelineProps = {
   blocks: BlockView[];
   /** Today's timed tasks without a block, shown at their due time. */
   timedTasks: TaskView[];
-  nowMinute: number;
+  /** Minutes from midnight for the "now" line; null on any day but today. */
+  nowMinute: number | null;
   colorOf: (taskId: string | null) => string | null;
   /** Opens a block to change its time or length. */
   onEditBlock: (id: string) => void;
@@ -45,6 +48,7 @@ export function Timeline({
     ...blocks.map((b) => ({
       id: `b-${b.id}`,
       blockId: b.id,
+      event: b.kind === "event",
       title: b.title,
       meta: b.label,
       start: b.startMinute,
@@ -63,12 +67,15 @@ export function Timeline({
   ].sort((a, b) => a.start - b.start);
 
   // Show 08:00–19:00, widened to fit everything on the day and the now line.
+  const marks = nowMinute === null ? [] : [nowMinute];
   const first = Math.min(
     8,
-    ...items.map((i) => Math.floor(i.start / 60)),
-    Math.floor(nowMinute / 60),
+    ...[...items.map((i) => i.start), ...marks].map((m) => Math.floor(m / 60)),
   );
-  const last = Math.max(19, ...items.map((i) => Math.ceil(i.end / 60)), Math.ceil(nowMinute / 60));
+  const last = Math.max(
+    19,
+    ...[...items.map((i) => i.end), ...marks].map((m) => Math.ceil(m / 60)),
+  );
   const top = (minute: number) => ((minute - first * 60) / 60) * HOUR_PX;
   const hours = Array.from({ length: last - first + 1 }, (_, i) => first + i);
 
@@ -97,9 +104,14 @@ export function Timeline({
         {lanes(items).map(({ item: it, lane, of }) => {
           const height = Math.max(24, top(it.end) - top(it.start) - 4);
           const width = `(100% - ${GUTTER_PX + 4}px) / ${of}`;
-          const style = it.color
-            ? { background: `${it.color}1F`, border: `1px solid ${it.color}55` }
-            : { background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" };
+          const style = it.event
+            ? { background: "rgba(255,255,255,0.06)", border: "1px dashed rgba(255,255,255,0.22)" }
+            : it.color
+              ? { background: `${it.color}1F`, border: `1px solid ${it.color}55` }
+              : {
+                  background: "rgba(255,255,255,0.04)",
+                  border: "1px solid rgba(255,255,255,0.08)",
+                };
           return (
             <div
               key={it.id}
@@ -113,18 +125,23 @@ export function Timeline({
               }}
               title={`${it.title} · ${it.meta}`}
             >
-              {/* The whole block opens it; the remove button sits above. */}
-              <button
-                type="button"
-                aria-label={`Edit ${it.title}, ${it.meta}`}
-                onClick={() =>
-                  it.blockId ? onEditBlock(it.blockId) : it.taskId && onEditTask(it.taskId)
-                }
-                className="absolute inset-0 rounded-control hover:bg-white/4"
-              />
+              {/* The whole block opens it; the remove button sits above. Calendar
+                  events change in Google, so they don't open. */}
+              {!it.event && (
+                <button
+                  type="button"
+                  aria-label={`Edit ${it.title}, ${it.meta}`}
+                  onClick={() =>
+                    it.blockId ? onEditBlock(it.blockId) : it.taskId && onEditTask(it.taskId)
+                  }
+                  className="absolute inset-0 rounded-control hover:bg-white/4"
+                />
+              )}
               <div
                 className="pointer-events-none relative truncate text-[13px] font-semibold"
-                style={{ color: it.color ?? "var(--halo-text-secondary)" }}
+                style={{
+                  color: it.event ? "#E6E7EC" : (it.color ?? "var(--halo-text-secondary)"),
+                }}
               >
                 {it.title}
               </div>
@@ -156,14 +173,16 @@ export function Timeline({
             </div>
           );
         })}
-        <div
-          className="pointer-events-none absolute right-0 left-12 h-0.5 bg-focus"
-          style={{ top: top(nowMinute) }}
-        >
-          <span className="absolute -top-2.5 right-1 rounded-md bg-focus px-1.5 py-px text-[11px] font-semibold text-focus-ink tabular-nums">
-            Now
-          </span>
-        </div>
+        {nowMinute !== null && (
+          <div
+            className="pointer-events-none absolute right-0 left-12 h-0.5 bg-focus"
+            style={{ top: top(nowMinute) }}
+          >
+            <span className="absolute -top-2.5 right-1 rounded-md bg-focus px-1.5 py-px text-[11px] font-semibold text-focus-ink tabular-nums">
+              Now
+            </span>
+          </div>
+        )}
       </div>
     </section>
   );

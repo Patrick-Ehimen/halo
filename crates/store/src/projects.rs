@@ -1,5 +1,7 @@
 //! Projects, each under a goal or standalone.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Result;
@@ -60,6 +62,20 @@ pub fn list(conn: &Connection) -> Result<Vec<Project>> {
     )?;
     let rows = stmt.query_map([], row)?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Finished sessions per project, counted from the session's own project or,
+/// failing that, its task's.
+pub fn session_counts(conn: &Connection) -> Result<HashMap<String, u32>> {
+    let mut stmt = conn.prepare(
+        "SELECT COALESCE(s.project_id, t.project_id) AS pid, COUNT(*)
+         FROM sessions s
+         LEFT JOIN tasks t ON t.id = s.task_id
+         WHERE s.deleted_at IS NULL AND s.ended_at IS NOT NULL AND pid IS NOT NULL
+         GROUP BY pid",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<HashMap<_, _>>>()?)
 }
 
 /// An active project by name, ignoring case and spaces vs hyphens
@@ -132,6 +148,38 @@ mod tests {
         delete(&conn, &a, 3).unwrap();
         assert_eq!(list(&conn).unwrap().len(), 1);
         assert_eq!(find_by_name(&conn, "job hunt").unwrap(), None);
+    }
+
+    #[test]
+    fn session_counts_by_session_or_task_project() {
+        let conn = test_db();
+        let p = create(
+            &conn,
+            &ProjectInput {
+                name: "Job hunt",
+                color: "#C59CFF",
+                goal_id: None,
+                description: "",
+            },
+            1,
+        )
+        .unwrap();
+        assert!(session_counts(&conn).unwrap().is_empty());
+        conn.execute(
+            "INSERT INTO tasks (id, title, project_id, created_at, updated_at)
+             VALUES ('t1', 'Send DMs', ?1, 1, 1)",
+            [&p],
+        )
+        .unwrap();
+        conn.execute_batch(&format!(
+            "INSERT INTO sessions (id, kind, planned_secs, started_at, ended_at, task_id, project_id, updated_at)
+             VALUES ('s1', 'pomodoro', 1500, 1, 2, 't1', NULL, 1),
+                    ('s2', 'pomodoro', 1500, 3, 4, NULL, '{p}', 1),
+                    ('s3', 'pomodoro', 1500, 5, NULL, 't1', NULL, 1);"
+        ))
+        .unwrap();
+
+        assert_eq!(session_counts(&conn).unwrap().get(&p), Some(&2));
     }
 
     #[test]

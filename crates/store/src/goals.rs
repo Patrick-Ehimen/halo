@@ -106,15 +106,17 @@ pub fn list(conn: &Connection) -> Result<Vec<Goal>> {
     Ok(rows)
 }
 
-/// Sessions per goal, through task → project → goal.
+/// Sessions per goal: through the session's own project (or, failing that,
+/// its task's) → goal, or the goal it was started on directly.
 pub fn counts(conn: &Connection, since: i64) -> Result<HashMap<String, GoalCounts>> {
     let mut stmt = conn.prepare(
-        "SELECT p.goal_id, COUNT(*), COALESCE(SUM(s.started_at >= ?1), 0)
+        "SELECT CASE WHEN p.id IS NULL THEN s.goal_id ELSE p.goal_id END AS gid,
+                COUNT(*), COALESCE(SUM(s.started_at >= ?1), 0)
          FROM sessions s
-         JOIN tasks t ON t.id = s.task_id
-         JOIN projects p ON p.id = t.project_id
-         WHERE s.deleted_at IS NULL AND s.ended_at IS NOT NULL AND p.goal_id IS NOT NULL
-         GROUP BY p.goal_id",
+         LEFT JOIN tasks t ON t.id = s.task_id
+         LEFT JOIN projects p ON p.id = COALESCE(s.project_id, t.project_id)
+         WHERE s.deleted_at IS NULL AND s.ended_at IS NOT NULL AND gid IS NOT NULL
+         GROUP BY gid",
     )?;
     let rows = stmt.query_map([since], |r| {
         Ok((
@@ -277,5 +279,76 @@ mod tests {
             1,
             "sessions on goal-less projects count toward nothing"
         );
+    }
+
+    #[test]
+    fn counts_sessions_started_on_a_project() {
+        let conn = test_db();
+        let g = create(&conn, &goal("x"), 1).unwrap();
+        let p = crate::projects::create(
+            &conn,
+            &crate::projects::ProjectInput {
+                name: "p",
+                color: "#fff",
+                goal_id: Some(&g),
+                description: "",
+            },
+            1,
+        )
+        .unwrap();
+        let id = crate::sessions::start(
+            &conn,
+            &crate::sessions::StartedSession {
+                kind: "pomodoro",
+                planned_secs: 1500,
+                started_at: 5_000,
+                intention: "",
+                task_id: None,
+                project_id: Some(&p),
+                goal_id: None,
+            },
+            5_000,
+        )
+        .unwrap();
+        let progress = crate::sessions::Progress {
+            planned_secs: 1500,
+            focused_secs: 1500,
+            overflow_secs: 0,
+            pauses: 0,
+        };
+        crate::sessions::finish(&conn, &id, 1_505_000, &progress, 5_000).unwrap();
+        let c = counts(&conn, 1_000).unwrap();
+        assert_eq!(c.get(&g), Some(&GoalCounts { done: 1, recent: 1 }));
+    }
+
+    #[test]
+    fn counts_sessions_started_on_a_goal() {
+        let conn = test_db();
+        let g = create(&conn, &goal("x"), 1).unwrap();
+        let progress = crate::sessions::Progress {
+            planned_secs: 1500,
+            focused_secs: 1500,
+            overflow_secs: 0,
+            pauses: 0,
+        };
+        for started in [100, 5_000] {
+            let id = crate::sessions::start(
+                &conn,
+                &crate::sessions::StartedSession {
+                    kind: "pomodoro",
+                    planned_secs: 1500,
+                    started_at: started,
+                    intention: "",
+                    task_id: None,
+                    project_id: None,
+                    goal_id: Some(&g),
+                },
+                started,
+            )
+            .unwrap();
+            crate::sessions::finish(&conn, &id, started + 1_500_000, &progress, started).unwrap();
+        }
+        let c = counts(&conn, 1_000).unwrap();
+        assert_eq!(c.get(&g), Some(&GoalCounts { done: 2, recent: 1 }));
     }
 }

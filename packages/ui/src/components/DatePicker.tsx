@@ -269,7 +269,6 @@ export function DatePicker({
                     month: "long",
                     year: "numeric",
                   })}
-                  onPointerEnter={() => setCursor(d)}
                   onClick={() => pick(d)}
                   className={`relative flex h-9 items-center justify-center rounded-lg text-[13px] tabular-nums transition-colors ${
                     isSelected
@@ -277,8 +276,8 @@ export function DatePicker({
                       : isActive
                         ? "bg-white/8 text-text"
                         : inMonth
-                          ? "text-text"
-                          : "text-text-muted/60"
+                          ? "text-text hover:bg-white/8"
+                          : "text-text-muted/60 hover:bg-white/8"
                   } ${isToday && !isSelected ? "font-semibold text-focus" : ""}`}
                 >
                   {d.getDate()}

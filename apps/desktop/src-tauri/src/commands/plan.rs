@@ -3,7 +3,7 @@
 use tauri::{AppHandle, State};
 
 use crate::error::IpcError;
-use crate::plan::{self, GoalForm, PlanView, ProjectForm, QuickAddPreview, TaskForm};
+use crate::plan::{self, DayPlan, GoalForm, PlanView, ProjectForm, QuickAddPreview, TaskForm};
 use crate::state::AppState;
 
 /// Runs a change, then tells every window.
@@ -17,6 +17,13 @@ fn change<T>(app: &AppHandle, result: crate::error::Result<T>) -> Result<T, IpcE
 #[specta::specta]
 pub fn plan_view(state: State<'_, AppState>) -> Result<PlanView, IpcError> {
     Ok(plan::view(&state)?)
+}
+
+/// One day's plan: an earlier day as it went, or a later one as planned.
+#[tauri::command]
+#[specta::specta]
+pub fn plan_day(state: State<'_, AppState>, date: String) -> Result<DayPlan, IpcError> {
+    Ok(plan::day(&state, &date)?)
 }
 
 #[tauri::command]
@@ -88,6 +95,21 @@ pub fn milestone_create(
     change(
         &app,
         plan::create_milestone(&state, &goal_id, &title, due_on.as_deref()),
+    )
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn milestone_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    title: String,
+    due_on: Option<String>,
+) -> Result<(), IpcError> {
+    change(
+        &app,
+        plan::update_milestone(&state, &id, &title, due_on.as_deref()),
     )
 }
 
@@ -175,6 +197,18 @@ pub fn task_complete(
     change(&app, plan::complete_task(&state, &id))
 }
 
+/// Moves open tasks to another day (`YYYY-MM-DD`), times and blocks with them.
+#[tauri::command]
+#[specta::specta]
+pub fn task_move(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    to: String,
+) -> Result<(), IpcError> {
+    change(&app, plan::move_tasks(&state, &ids, &to))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn task_reopen(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), IpcError> {
@@ -187,7 +221,7 @@ pub fn task_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> Re
     change(&app, plan::delete_task(&state, &id))
 }
 
-/// Puts a block on today's timeline.
+/// Puts a block on a day's timeline; today when `date` is null.
 #[tauri::command]
 #[specta::specta]
 pub fn block_create(
@@ -195,12 +229,20 @@ pub fn block_create(
     state: State<'_, AppState>,
     task_id: Option<String>,
     title: String,
+    date: Option<String>,
     start: String,
     minutes: u32,
 ) -> Result<String, IpcError> {
     change(
         &app,
-        plan::create_block(&state, task_id.as_deref(), &title, &start, minutes),
+        plan::create_block(
+            &state,
+            task_id.as_deref(),
+            &title,
+            date.as_deref(),
+            &start,
+            minutes,
+        ),
     )
 }
 
@@ -210,10 +252,14 @@ pub fn block_move(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
+    date: Option<String>,
     start: String,
     minutes: u32,
 ) -> Result<(), IpcError> {
-    change(&app, plan::move_block(&state, &id, &start, minutes))
+    change(
+        &app,
+        plan::move_block(&state, &id, date.as_deref(), &start, minutes),
+    )
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { plan } from "../../test/planFixture";
+import { plan, yesterday } from "../../test/planFixture";
 import { running } from "../../test/timerMocks";
 import { useFocusStore } from "../focus/store";
 import { PlanScreen } from "./PlanScreen";
@@ -9,6 +9,8 @@ import { usePlanStore } from "./store";
 const mocks = vi.hoisted(() => ({
   planApi: {
     view: vi.fn(),
+    day: vi.fn(),
+    moveTasks: vi.fn(),
     preview: vi.fn(),
     quickAdd: vi.fn(),
     completeTask: vi.fn(),
@@ -45,7 +47,7 @@ vi.mock("../app/api", () => ({ appApi: { getPrefs: vi.fn().mockResolvedValue(nul
 describe("PlanScreen", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    usePlanStore.setState({ view: null, error: null });
+    usePlanStore.setState({ view: null, day: null, error: null });
     useFocusStore.setState({
       snapshot: null,
       today: null,
@@ -150,7 +152,7 @@ describe("PlanScreen", () => {
     expect(within(dialog).getByLabelText("Starts")).toHaveValue("14:00");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await vi.waitFor(() =>
-      expect(mocks.planApi.moveBlock).toHaveBeenCalledWith("b1", "14:00", 100),
+      expect(mocks.planApi.moveBlock).toHaveBeenCalledWith("b1", null, "14:00", 100),
     );
     expect(mocks.planApi.createBlock).not.toHaveBeenCalled();
   });
@@ -163,5 +165,50 @@ describe("PlanScreen", () => {
     const ask = screen.getByRole("alertdialog");
     fireEvent.click(within(ask).getByRole("button", { name: "Delete" }));
     await vi.waitFor(() => expect(mocks.planApi.deleteBlock).toHaveBeenCalledWith("b1"));
+  });
+
+  it("steps back to an earlier day and shows it as a record", async () => {
+    mocks.planApi.day.mockResolvedValue(yesterday);
+    render(<PlanScreen onOpenGoals={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Previous day" }));
+
+    expect(await screen.findByRole("heading", { name: "Yesterday's plan" })).toBeInTheDocument();
+    expect(mocks.planApi.day).toHaveBeenCalledWith("2026-11-20");
+    expect(screen.getByText("Friday, 20 November · 1 of 2 tasks done")).toBeInTheDocument();
+    expect(screen.getByText("Carried to today")).toBeInTheDocument();
+    // A record: no quick add, no new tasks, no goal strip.
+    expect(screen.queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Today moves your goals" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to today" }));
+    expect(await screen.findByRole("heading", { name: "Today plan" })).toBeInTheDocument();
+  });
+
+  it("moves a task to tomorrow", async () => {
+    mocks.planApi.moveTasks.mockResolvedValue(null);
+    render(<PlanScreen onOpenGoals={() => {}} />);
+    const { id, title } = plan.today.find((t) => t.id === "t1") ?? { id: "", title: "" };
+    fireEvent.click(await screen.findByRole("button", { name: `Move ${title} to another day` }));
+    const dialog = screen.getByRole("dialog", { name: "Move task" });
+    // Already on today, so today isn't offered.
+    expect(within(dialog).queryByRole("button", { name: "Today" })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tomorrow" }));
+    await vi.waitFor(() =>
+      expect(mocks.planApi.moveTasks).toHaveBeenCalledWith([id], "2026-11-22"),
+    );
+  });
+
+  it("moves every unfinished task at once", async () => {
+    mocks.planApi.moveTasks.mockResolvedValue(null);
+    render(<PlanScreen onOpenGoals={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Move unfinished" }));
+    const dialog = screen.getByRole("dialog", { name: "Move unfinished tasks" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Monday" }));
+    const open = plan.today.filter((t) => !t.parentId && !t.completed).map((t) => t.id);
+    await vi.waitFor(() =>
+      expect(mocks.planApi.moveTasks).toHaveBeenCalledWith(open, "2026-11-23"),
+    );
   });
 });

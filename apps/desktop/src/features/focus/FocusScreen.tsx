@@ -6,6 +6,7 @@ import { Controls } from "./components/Controls";
 import { IntentionCard } from "./components/IntentionCard";
 import { ManualLogDialog } from "./components/ManualLogDialog";
 import { ModeSwitcher } from "./components/ModeSwitcher";
+import { TargetPicker } from "./components/TargetPicker";
 import { RoundDots } from "./components/RoundDots";
 import { SettingChips } from "./components/SettingChips";
 import { SettingsPanel } from "./components/SettingsPanel";
@@ -16,12 +17,14 @@ import { useFocusStore } from "./store";
 import { planApi } from "../plan/api";
 import { model } from "../plan/model";
 import { usePlanStore } from "../plan/store";
-import { timerApi } from "./api";
+import { timerApi, type SessionTarget } from "./api";
 
 export function FocusScreen({ onOpenPlan = () => {} }: { onOpenPlan?: () => void }) {
   const { snapshot, today, settings, prefs, error, connect, clearError } = useFocusStore();
   const actions = useFocusStore();
   const [intention, setIntention] = useState("");
+  // Kept between sessions: the next one usually continues the same work.
+  const [target, setTarget] = useState<SessionTarget | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
   useDismiss(settingsRef, () => setSettingsOpen(false), settingsOpen);
@@ -31,6 +34,14 @@ export function FocusScreen({ onOpenPlan = () => {} }: { onOpenPlan?: () => void
   const plan = usePlanStore((st) => st.view);
   const connectPlan = usePlanStore((st) => st.connect);
   useEffect(() => connectPlan(), [connectPlan]);
+  // A pick that was since deleted, or a goal since finished, falls back to none.
+  const picked =
+    target &&
+    (target.kind === "project"
+      ? plan?.projects.some((p) => p.id === target.id)
+      : plan?.goals.some((g) => g.id === target.id && g.status === "active"))
+      ? target
+      : null;
 
   // The menu bar and the palette can ask for a panel here.
   useEffect(
@@ -57,14 +68,14 @@ export function FocusScreen({ onOpenPlan = () => {} }: { onOpenPlan?: () => void
         const preset = PRESETS[Number(e.key) - 1];
         if (preset) {
           e.preventDefault();
-          void actions.start(preset.id, intention);
+          void actions.start(preset.id, intention, picked);
           setIntention("");
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actions, intention, idleOnFocus]);
+  }, [actions, intention, idleOnFocus, picked]);
 
   // The launch splash stays up until there's a timer to show (or an error).
   const ready = snapshot !== null || error !== null;
@@ -106,8 +117,13 @@ export function FocusScreen({ onOpenPlan = () => {} }: { onOpenPlan?: () => void
   const preset = presetOf(snapshot);
   const idle = snapshot.status === "idle";
   const inFocus = snapshot.phase === "focus";
+  const running: SessionTarget | null = snapshot.projectId
+    ? { kind: "project", id: snapshot.projectId }
+    : snapshot.goalId
+      ? { kind: "goal", id: snapshot.goalId }
+      : null;
   const startFocus = () => {
-    void actions.start(preset, intention);
+    void actions.start(preset, intention, picked);
     setIntention("");
   };
 
@@ -176,6 +192,16 @@ export function FocusScreen({ onOpenPlan = () => {} }: { onOpenPlan?: () => void
             />
           ) : (
             <p className="text-[15px] text-text-secondary">Step away from the screen.</p>
+          )}
+
+          {plan && (inFocus || idle) && (
+            <TargetPicker
+              goals={plan.goals}
+              projects={plan.projects}
+              value={idle ? picked : running}
+              editable={idle}
+              onChange={setTarget}
+            />
           )}
 
           <TimerRing

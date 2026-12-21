@@ -55,6 +55,8 @@ pub struct StartedSession<'a> {
     /// The task it was started from, if any, and that task's project.
     pub task_id: Option<&'a str>,
     pub project_id: Option<&'a str>,
+    /// A goal picked directly, with no project.
+    pub goal_id: Option<&'a str>,
 }
 
 /// How far a session got: written as it runs and when it ends.
@@ -69,8 +71,8 @@ pub struct Progress {
 pub fn start(conn: &Connection, s: &StartedSession<'_>, now: i64) -> Result<String> {
     let id = conn.query_row(
         "INSERT INTO sessions (kind, source, planned_secs, started_at, intention, task_id,
-                               project_id, updated_at)
-         VALUES (?1, 'timer', ?2, ?3, ?4, ?5, ?6, ?7)
+                               project_id, goal_id, updated_at)
+         VALUES (?1, 'timer', ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          RETURNING id",
         params![
             s.kind,
@@ -79,6 +81,7 @@ pub fn start(conn: &Connection, s: &StartedSession<'_>, now: i64) -> Result<Stri
             s.intention,
             s.task_id,
             s.project_id,
+            s.goal_id,
             now
         ],
         |row| row.get(0),
@@ -346,6 +349,7 @@ mod tests {
             intention: "Write tests",
             task_id: None,
             project_id: None,
+            goal_id: None,
         }
     }
 

@@ -2,6 +2,8 @@ import {
   commands,
   events,
   type BlockView_Serialize,
+  type DayOption,
+  type DayPlan_Serialize,
   type GoalForm_Deserialize,
   type GoalView_Serialize,
   type IpcError,
@@ -23,6 +25,8 @@ export type MilestoneView = MilestoneView_Serialize;
 export type ProjectView = ProjectView_Serialize;
 export type TaskView = TaskView_Serialize;
 export type BlockView = BlockView_Serialize;
+export type DayPlan = DayPlan_Serialize;
+export type { DayOption };
 export type QuickAddPreview = QuickAddPreview_Serialize;
 export type GoalForm = GoalForm_Deserialize;
 export type ProjectForm = ProjectForm_Deserialize;
@@ -39,6 +43,8 @@ async function unwrap<T>(call: Promise<CommandResult<T>>): Promise<T> {
 
 export const planApi = {
   view: () => unwrap(commands.planView()),
+  /** Another day's plan (`YYYY-MM-DD`): an earlier one as it went, or a later one. */
+  day: (date: string) => unwrap(commands.planDay(date)),
   preview: (text: string) => unwrap(commands.quickAddPreview(text)),
   quickAdd: (text: string) => unwrap(commands.quickAdd(text)),
 
@@ -49,6 +55,8 @@ export const planApi = {
 
   createMilestone: (goalId: string, title: string, dueOn: string | null) =>
     unwrap(commands.milestoneCreate(goalId, title, dueOn)),
+  updateMilestone: (id: string, title: string, dueOn: string | null) =>
+    unwrap(commands.milestoneUpdate(id, title, dueOn)),
   setMilestoneDone: (id: string, done: boolean) => unwrap(commands.milestoneSetDone(id, done)),
   deleteMilestone: (id: string) => unwrap(commands.milestoneDelete(id)),
 
@@ -59,15 +67,22 @@ export const planApi = {
   createTask: (form: TaskForm) => unwrap(commands.taskCreate(form)),
   updateTask: (id: string, form: TaskForm) => unwrap(commands.taskUpdate(id, form)),
   completeTask: (id: string) => unwrap(commands.taskComplete(id)),
+  /** Moves open tasks to another day; their times and blocks go with them. */
+  moveTasks: (ids: string[], to: string) => unwrap(commands.taskMove(ids, to)),
   reopenTask: (id: string) => unwrap(commands.taskReopen(id)),
   deleteTask: (id: string) => unwrap(commands.taskDelete(id)),
 
-  /** `start` is local "HH:MM"; Rust places it on today. */
-  createBlock: (taskId: string | null, title: string, start: string, minutes: number) =>
-    unwrap(commands.blockCreate(taskId, title, start, minutes)),
-  /** Moves or resizes a block, keeping it on today. */
-  moveBlock: (id: string, start: string, minutes: number) =>
-    unwrap(commands.blockMove(id, start, minutes)),
+  /** `start` is local "HH:MM" on `date` (`YYYY-MM-DD`), or on today when `date` is null. */
+  createBlock: (
+    taskId: string | null,
+    title: string,
+    date: string | null,
+    start: string,
+    minutes: number,
+  ) => unwrap(commands.blockCreate(taskId, title, date, start, minutes)),
+  /** Moves or resizes a block on `date`, or on today when `date` is null. */
+  moveBlock: (id: string, date: string | null, start: string, minutes: number) =>
+    unwrap(commands.blockMove(id, date, start, minutes)),
   deleteBlock: (id: string) => unwrap(commands.blockDelete(id)),
 
   /** Starts a focus session on a task. */

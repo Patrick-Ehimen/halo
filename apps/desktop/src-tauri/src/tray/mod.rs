@@ -203,9 +203,15 @@ fn build_menu(app: &AppHandle, key: MenuKey) -> Result<Menu<Wry>> {
 
 fn on_menu(app: &AppHandle, event: MenuEvent) {
     let result = match event.id().as_ref() {
-        "start:pomodoro" => timer::start(app, PresetId::Pomodoro, String::new()).map(drop),
-        "start:deep" => timer::start(app, PresetId::Deep, String::new()).map(drop),
-        "start:flowtime" => timer::start(app, PresetId::Flowtime, String::new()).map(drop),
+        "start:pomodoro" => {
+            timer::start(app, PresetId::Pomodoro, String::new(), timer::Target::None).map(drop)
+        }
+        "start:deep" => {
+            timer::start(app, PresetId::Deep, String::new(), timer::Target::None).map(drop)
+        }
+        "start:flowtime" => {
+            timer::start(app, PresetId::Flowtime, String::new(), timer::Target::None).map(drop)
+        }
         "settings" => ui::request(app, UiAction::OpenSettings),
         "quit" => {
             app.exit(0);
